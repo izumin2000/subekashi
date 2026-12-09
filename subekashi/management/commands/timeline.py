@@ -8,7 +8,30 @@ from subekashi.lib.timeline import FIRST_YEAR, TimelineError, get_sheet_title, g
 from subekashi.lib.timeline_import import import_timeline
 from collections import Counter
 from dataclasses import asdict
+from urllib.parse import urlparse
 import json
+import re
+
+
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+URL_PATTERN = re.compile(r"https?://\S+")
+
+# url.txtに保存する対象のカテゴリ
+URL_TARGET_CATEGORIES = {"曲", "DSC", "逆再生枠"}
+
+
+# カテゴリ列が「曲」「DSC」「逆再生枠」の行のURL列・URL2列から、YouTubeのURLだけを取り出す（重複は最初の1件に絞る）
+def extract_youtube_urls(rows):
+    urls = []
+    for row in rows:
+        if row.category not in URL_TARGET_CATEGORIES:
+            continue
+        for cell in row.urls:
+            # 1つのセルに複数のURLが入っていても拾えるよう、正規表現で切り出す
+            for url in URL_PATTERN.findall(cell):
+                if urlparse(url).hostname in YOUTUBE_HOSTS:
+                    urls.append(url)
+    return list(dict.fromkeys(urls))
 
 
 class Command(BaseCommand):
@@ -30,6 +53,9 @@ class Command(BaseCommand):
         for year in years:
             if year not in timeline:
                 self.stderr.write(self.style.WARNING(f"{get_sheet_title(year)}のシートがありません"))
+
+        if options["urls"]:
+            self.write_url_file(timeline)
 
         if options["json"]:
             rows = [asdict(row) for rows in timeline.values() for row in rows]
@@ -54,6 +80,13 @@ class Command(BaseCommand):
             raise
 
         self.write_result(result, options["verbosity"], options["dry_run"])
+
+    # URL列・URL2列のYouTubeのURLを、改行区切りでurl.txtに保存する
+    def write_url_file(self, timeline):
+        urls = extract_youtube_urls([row for rows in timeline.values() for row in rows])
+        with open("url.txt", "w", encoding="utf-8") as f:
+            f.write("\n".join(urls) + "\n" if urls else "")
+        self.stdout.write(f"url.txt：YouTubeのURLを{len(urls)}件保存しました")
 
     def write_result(self, result, verbosity, dry_run):
         for song in result.created:
@@ -81,3 +114,4 @@ class Command(BaseCommand):
         parser.add_argument("-y", "--year", nargs="+", type=int, help="読み取る年（複数指定可）")
         parser.add_argument("--json", action="store_true", help="読み取った行をJSONで出力する（曲の登録・更新はしない）")
         parser.add_argument("--dry-run", action="store_true", help="曲の登録・更新の結果を出力するが、DBには保存しない")
+        parser.add_argument("--urls", action="store_true", help="URL列・URL2列のYouTubeのURLを、改行区切りでurl.txtに保存する")
