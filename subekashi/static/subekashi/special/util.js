@@ -1,15 +1,17 @@
 // スペシャルデザインボタンを表示
-function add_special_button() {
-    var defaultActionButtonsEle = document.getElementsByClassName("action-buttons")[0];
-    const designedActionButtonsEle =
-    `
-    <div class="action-buttons">
-        <button type="button" id="special-button" class="action-button"><i class="fas fa-magic"></i><span class="icon-p-big">スペシャルデザイン</span></button>
-        <a href="./history/" class="action-button"><i class="fas fa-history"></i><span class="icon-p-big">編集履歴</span></a>
-    </div>
-    `
-    defaultActionButtonsEle.innerHTML = stringToHTML(designedActionButtonsEle).innerHTML;
-    document.getElementById("special-button").addEventListener("click", special);
+function add_special_button(
+    buttonContent = `<i class="fas fa-magic"></i><span class="icon-p-big">スペシャルデザイン</span>`,
+) {
+  const actionButtonsEle = document.getElementsByClassName("action-buttons")[0];
+  // 編集履歴ボタンのみを消去
+  actionButtonsEle.children[0].remove();
+  actionButtonsEle.insertAdjacentHTML(
+    "afterbegin",
+    `<button type="button" id="special-button" class="action-button">${buttonContent}</button>`,
+  );
+  actionButtonsEle.children[0].addEventListener("click", () => {
+    window.special();
+  });
 }
 
 
