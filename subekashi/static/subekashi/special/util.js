@@ -14,99 +14,139 @@ function add_special_button(
   });
 }
 
-
 // 歌詞をドットフォントに変更 
 function dot_lyrics() {
-    const lyricsEle = document.getElementById('lyrics');
+    const lyricsEle = document.getElementById("lyrics");
     lyricsEle.style.fontFamily = "'k8x12s', sans-serif, Meiryo";
 }
 
-
-// 雨を降らす
-// 雨の初期化
-const canvas = document.createElement('canvas');
-let ctx;
 function initRain() {
-    document.body.appendChild(canvas);
-    ctx = canvas.getContext('2d');
-    window.addEventListener('resize', resizeCanvas);
-    resizeCanvas();
-
-    // 初期化
-    createRain();
-    animateRain();
+    window.raining = new Raining();
 }
 
-// 設定値（調整可能）
-let rainCount = 64; // 雨の本数
-let rainAngle = Math.PI / -32; // 雨の角度（ラジアン）
-let rainSpeed = 48; // 雨のスピード
+// 雨を降らす
+class Raining {
+    canvas = document.createElement("canvas");
+    ctx = this.canvas.getContext("2d");
+
+    rainCount = 64;
+    rainAngle = Math.PI / -32;
+    rainSpeed = 48;
+
+    animating = true;
+
+    /**@type {Raindrop[]} */
+    raindrops = [];
+
+    constructor() {
+        this.canvas.id = "rain-canvas";
+        document.body.appendChild(this.canvas);
+        this.ctx = this.canvas.getContext("2d");
+        this.resizeCanvas();
+        window.addEventListener("resize", this.resizeCanvas);
+
+    // 初期化
+        this.createRain();
+        this.animateRain();
+}
 
 // キャンバスサイズの初期化とリサイズ対応
-function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    resizeCanvas() {
+        this.canvas.width = window.innerWidth;
+        this.canvas.height = window.innerHeight;
+    }
+
+    createRain() {
+        // 雨粒の生成
+        for (let i = 0; i < this.rainCount; i++) {
+            this.raindrops.push(new Raindrop(this));
+        }
+    }
+
+    animateRain() {
+        if (!this.animating) return;
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        for (const drop of this.raindrops) {
+            drop.update();
+            drop.draw();
+        }
+        requestAnimationFrame(() => this.animateRain());
+    }
+
+    resume() {
+        if (this.animating || !this.canvas) return;
+        this.animating = true;
+        this.animateRain();
+    }
+
+    pause() {
+        this.animating = false;
+    }
+
+    destory() {
+        this.animating = false;
+        this.canvas.remove();
+
+        // 参照を消してメモリを解放
+        this.canvas = null;
+        this.raindrops = [];
+        if (window.raining === this) window.raining = undefined;
+    }
 }
 
 // 雨粒クラス
 class Raindrop {
-    constructor() {
+    /**
+     * @param {Raining} raining
+     */
+    constructor(raining) {
+        this.raining = raining;
         this.reset(true);
     }
 
     reset(initial = false) {
-        const angleOffset = Math.tan(rainAngle);
+        const canvas = this.raining.canvas;
+        const angleOffset = Math.tan(this.raining.rainAngle);
         const overshoot = canvas.height * angleOffset;
         const marginX = Math.abs(overshoot);
 
         // xを画面の左外から右外までの範囲にランダム配置
         this.x = Math.random() * (canvas.width + marginX * 2) - marginX;
-        this.y = initial ? Math.random() * canvas.height : -Math.random() * canvas.height;
+        this.y = initial
+            ? Math.random() * canvas.height
+            : -Math.random() * canvas.height;
         this.length = 50 + Math.random() * 30;
-        this.speedX = rainSpeed * Math.tan(rainAngle);
-        this.speedY = rainSpeed;
+        this.speedX = this.raining.rainSpeed * Math.tan(this.raining.rainAngle);
+        this.speedY = this.raining.rainSpeed;
     }
 
     update() {
+        const canvas = this.raining.canvas;
         this.x += this.speedX;
         this.y += this.speedY;
 
         // 画面外に出たらリセット
-        if (this.y > canvas.height || this.x > canvas.width + 100 || this.x < -100) {
+        if (
+            this.y > canvas.height ||
+            this.x > canvas.width + 100 ||
+            this.x < -100
+        ) {
             this.reset();
         }
     }
 
     draw() {
+        const ctx = this.raining.ctx;
         ctx.beginPath();
         ctx.moveTo(this.x, this.y);
         ctx.lineTo(
-            this.x + this.length * Math.sin(rainAngle),
-            this.y + this.length * Math.cos(rainAngle)
+            this.x + this.length * Math.sin(this.raining.rainAngle),
+            this.y + this.length * Math.cos(this.raining.rainAngle),
         );
-        ctx.strokeStyle = '#777';
+        ctx.strokeStyle = "#777";
         ctx.lineWidth = 2;
         ctx.stroke();
     }
-}
-
-// 雨粒の生成
-let raindrops = [];
-function createRain() {
-    raindrops = [];
-    for (let i = 0; i < rainCount; i++) {
-        raindrops.push(new Raindrop());
-    }
-}
-
-// アニメーションループ
-function animateRain() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let drop of raindrops) {
-        drop.update();
-        drop.draw();
-    }
-    requestAnimationFrame(animateRain);
 }
 
 function kyouiku() {
