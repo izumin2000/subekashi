@@ -525,10 +525,35 @@ class TopViewTest(TestCase):
     def test_guide_background_image_exists(self):
         """top.cssで初心者向け案内の背景にする画像が静的ファイルにある（#1236）"""
         with open(finders.find("subekashi/css/top.css"), encoding="utf-8") as f:
-            image_paths = re.findall(r'url\("\.\./(image/guide[^"]*)"\)', f.read())
+            image_paths = re.findall(r'url\("\.\./(image/[^"]*)"\)', f.read())
 
-        self.assertEqual(image_paths, ["image/guide.webp"])
-        self.assertIsNotNone(finders.find("subekashi/image/guide.webp"))
+        self.assertEqual(image_paths, ["image/top/guide.webp"])
+        self.assertIsNotNone(finders.find("subekashi/image/top/guide.webp"))
+
+    def test_top_images_are_in_cacheable_directory(self):
+        """トップ画面のロゴ画像は、本番で1年キャッシュさせるimage/top/にある（#1347）"""
+        response = self.client.get(reverse("subekashi:top"))
+        imicom = BeautifulSoup(response.content, "html.parser").find(id="imicom")
+
+        self.assertEqual(imicom["src"], "/static/subekashi/image/top/imicom.png")
+        self.assertIsNotNone(finders.find("subekashi/image/top/imicom.png"))
+
+    def test_top_images_are_not_referenced_without_hash(self):
+        """image/top/の画像は、ファイル名のハッシュが付く{% static %}・CSSのurl()だけで参照する（#1347）
+        本番ではimage/top/を1年キャッシュさせるため、PythonやJSにパスを直接書くと、画像を差し替えても反映されない"""
+        directly_referenced = []
+        for app_dir in ["subekashi", "article"]:
+            for root, dirs, files in os.walk(os.path.join(settings.BASE_DIR, app_dir)):
+                dirs[:] = [d for d in dirs if d not in {"tests", "migrations", "__pycache__"}]
+                for name in files:
+                    if not name.endswith((".py", ".js")):
+                        continue
+                    path = os.path.join(root, name)
+                    with open(path, encoding="utf-8") as f:
+                        if "image/top/" in f.read():
+                            directly_referenced.append(os.path.relpath(path, settings.BASE_DIR))
+
+        self.assertEqual(directly_referenced, [])
 
 
 @override_settings(STORAGES=STATIC_STORAGE)
