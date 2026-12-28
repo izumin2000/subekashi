@@ -16,7 +16,7 @@ from django.test import SimpleTestCase, override_settings
 from googleapiclient.errors import HttpError
 
 from subekashi.lib.timeline import (
-    EXPECTED_HEADER, TimelineError, TimelineRow, fill_premiere_rush_continuations, get_timeline, get_timeline_url, parse_sheet,
+    EXPECTED_HEADER, TimelineError, TimelineRow, get_timeline, get_timeline_url, is_premiere_rush_excluded, parse_sheet,
     rename_premiere_rushes,
 )
 
@@ -197,6 +197,29 @@ class ParseSheetTest(SimpleTestCase):
         rows = parse_sheet(2024, [EXPECTED_HEADER, make_row(premiere_rush=" 夏プレラ ", title="曲1"), make_row(title="曲2")])
 
         self.assertEqual([row.premiere_rush for row in rows], ["夏プレラ", ""])
+        self.assertEqual([row.premiere_rush_excluded for row in rows], [False, False])
+
+    def test_premiere_rush_excluded_marks(self):
+        # プ列の「︙」「⋮」「...」「…」は、プレラ期間内でもプレラに参加していない曲を表す。直前のプレラの続きではないため、プレラは空にする（#1363）
+        marks = ["年末プレラ５", "︙", "⋮", "...", "…", "", "夏プレラ", "︙"]
+        rows = parse_sheet(2024, [EXPECTED_HEADER] + [make_row(premiere_rush=mark, title=f"曲{i}") for i, mark in enumerate(marks)])
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ５", "", "", "", "", "", "夏プレラ", ""])
+        self.assertEqual([row.premiere_rush_excluded for row in rows], [False, True, True, True, True, False, False, True])
+
+    def test_premiere_rush_excluded_mark_after_merged_cells(self):
+        # セル結合した範囲の次の行に「︙」が書かれていても、結合した範囲のプレラは引き継がない
+        values = [
+            EXPECTED_HEADER,
+            make_row(premiere_rush="年末プレラ５", title="曲1"),
+            make_row(title="曲2"),
+            make_row(premiere_rush="︙", title="曲3"),
+        ]
+        merges = [{"startRowIndex": 1, "endRowIndex": 3, "startColumnIndex": 1, "endColumnIndex": 2}]
+        rows = parse_sheet(2024, values, merges)
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ５", "年末プレラ５", ""])
+        self.assertEqual([row.premiere_rush_excluded for row in rows], [False, False, True])
 
     def test_header_only(self):
         self.assertEqual(parse_sheet(2024, [EXPECTED_HEADER]), [])
@@ -219,32 +242,17 @@ class ParseSheetTest(SimpleTestCase):
             parse_sheet(2024, [])
 
 
-class FillPremiereRushContinuationsTest(SimpleTestCase):
-    def make_rows(self, premiere_rushes):
-        return [
-            TimelineRow(
-                year=2024, row=i + 2, date=None, premiere_rush=premiere_rush, title="曲", author="", badge="", category="",
-                motif1="", motif2="", urls=[], decode_date="", decode_urls=[], lyrics_url="", distribution="",
-                distribution2="", distribution_urls=[], notes=[],
-            )
-            for i, premiere_rush in enumerate(premiere_rushes)
-        ]
+class IsPremiereRushExcludedTest(SimpleTestCase):
+    def test_marks(self):
+        for text in ["︙", "⋮", "...", "…", "︙︙"]:
+            with self.subTest(text=text):
+                self.assertTrue(is_premiere_rush_excluded(text))
 
-    def test_continuation_marks_use_previous_row(self):
-        # 結合した範囲の後の行には「︙」「⋮」「...」を書いて、直前の行のプレラの続きを表している（#1064）
-        rows = self.make_rows(["年末プレラ５", "︙", "⋮", "...", "", "︙", "夏プレラ", "︙"])
-        fill_premiere_rush_continuations(rows)
-
-        self.assertEqual(
-            [row.premiere_rush for row in rows],
-            ["年末プレラ５", "年末プレラ５", "年末プレラ５", "年末プレラ５", "", "", "夏プレラ", "夏プレラ"],
-        )
-
-    def test_continuation_mark_at_first_row(self):
-        rows = self.make_rows(["︙", ""])
-        fill_premiere_rush_continuations(rows)
-
-        self.assertEqual([row.premiere_rush for row in rows], ["", ""])
+    def test_not_marks(self):
+        # 記号だけでないプレラ名・空欄は除外しない
+        for text in ["", "年末プレラ５", "︙年末プレラ", "舐めプ", "-"]:
+            with self.subTest(text=text):
+                self.assertFalse(is_premiere_rush_excluded(text))
 
 
 class RenamePremiereRushesTest(SimpleTestCase):
@@ -361,8 +369,8 @@ class GetTimelineTest(SimpleTestCase):
         self.assertEqual([row.sheet_id for row in timeline[2018]], [123])
         self.assertEqual([row.sheet_id for row in timeline[2019]], [0])
 
-    def test_premiere_rush_continues_across_years(self, mock_build):
-        # 年末のプレラは翌年のシートの先頭まで続き、翌年のシートの先頭の行は「︙」になっている（#1064）
+    def test_premiere_rush_does_not_continue_across_years(self, mock_build):
+        # 翌年のシートの先頭の行が「︙」なのは、プレラ期間内でもプレラに参加していない曲のため、前の年のプレラを引き継がない（#1363）
         spreadsheets = self.get_spreadsheets(mock_build)
         spreadsheets.get.return_value.execute.return_value = {"sheets": [
             {"properties": {"title": "2023年"}, "merges": [{"startRowIndex": 2, "endRowIndex": 4, "startColumnIndex": 1, "endColumnIndex": 2}]},
@@ -375,7 +383,8 @@ class GetTimelineTest(SimpleTestCase):
         timeline = get_timeline([2023, 2024])
 
         self.assertEqual([row.premiere_rush for row in timeline[2023]], ["", "年末プレラ４", "年末プレラ４"])
-        self.assertEqual([row.premiere_rush for row in timeline[2024]], ["年末プレラ４", ""])
+        self.assertEqual([row.premiere_rush for row in timeline[2024]], ["", ""])
+        self.assertEqual([row.premiere_rush_excluded for row in timeline[2024]], [True, False])
 
     def test_premiere_rush_is_renamed(self, mock_build):
         # 年表の同名の別の開催（2026年の「年末プレラ3」）を、結合したセル・「︙」・翌年のシートの先頭の行も含めて読み替える（#1381）

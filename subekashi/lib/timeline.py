@@ -59,6 +59,8 @@ class TimelineRow:
     notes: list[str]
     # シートのID（URLのgid）。曲のページの「年表で見る」ボタンのURLに使う（#1269）
     sheet_id: int | None = None
+    # プ列が「︙」などの行。プレラ期間内でもプレラに参加していない曲のため、premiere_rushは空にする（#1363）
+    premiere_rush_excluded: bool = False
 
 
 def get_sheet_title(year):
@@ -94,8 +96,8 @@ def parse_date(year, text):
         return None
 
 
-# プ列で、直前の行と同じプレラであることを表す記号（「︙」「⋮」「...」）
-def is_premiere_rush_continuation(text):
+# プ列で、プレラ期間内だがプレラに参加していない曲であることを表す記号（「︙」「⋮」「...」）。直前のプレラの続きではない（#1363）
+def is_premiere_rush_excluded(text):
     return bool(text) and set(text) <= set("︙⋮.…")
 
 
@@ -110,15 +112,6 @@ def get_premiere_rushes(values, merges):
         for index in range(start, merge.get("endRowIndex", start)):
             premiere_rushes[index] = get_cell(top_cells, PREMIERE_RUSH_COLUMN).strip()
     return premiere_rushes
-
-
-# 結合した範囲の後の行には「︙」などを書いてプレラの続きを表している。年末のプレラは翌年のシートの先頭まで続くため、年をまたいで直前の行のプレラにする
-def fill_premiere_rush_continuations(rows):
-    previous = ""
-    for row in rows:
-        if is_premiere_rush_continuation(row.premiere_rush):
-            row.premiere_rush = previous
-        previous = row.premiere_rush
 
 
 # プレラの名前は、年末のプレラが翌年まで続くときなどに全角・半角が違うことがある（「年末プレラ３」と「年末プレラ3」）ため、揃えて比べる
@@ -157,11 +150,14 @@ def parse_sheet(year, values, merges=(), sheet_id=None):
         if cells[0]:
             current_date = parse_date(year, cells[0])
 
+        premiere_rush = merged_premiere_rushes.get(row_number - 1, get_cell(cells, PREMIERE_RUSH_COLUMN))
+        premiere_rush_excluded = is_premiere_rush_excluded(premiere_rush)
+
         rows.append(TimelineRow(
             year=year,
             row=row_number,
             date=current_date,
-            premiere_rush=merged_premiere_rushes.get(row_number - 1, get_cell(cells, PREMIERE_RUSH_COLUMN)),
+            premiere_rush="" if premiere_rush_excluded else premiere_rush,
             # 全角スペースのみのタイトルなど、空白文字のみの値も曲のタイトル・作者として扱うため、そのまま残す
             title=get_cell(cells, 2) or get_cell(raw_cells, 2),
             author=get_cell(cells, 3) or get_cell(raw_cells, 3),
@@ -178,6 +174,7 @@ def parse_sheet(year, values, merges=(), sheet_id=None):
             distribution_urls=get_cells(cells, 17, 20),
             notes=get_cells(cells, 20),
             sheet_id=sheet_id,
+            premiere_rush_excluded=premiere_rush_excluded,
         ))
 
     return rows
@@ -227,7 +224,5 @@ def get_timeline(years):
         # APIは値が0の項目をレスポンスから省くため、シートのIDが無ければ0（最初に作られたシート）にする
         sheet_id = sheet["properties"].get("sheetId", 0)
         timeline[year] = parse_sheet(year, value_range.get("values", []), sheet.get("merges", []), sheet_id)
-    rows = [row for year in sorted(timeline) for row in timeline[year]]
-    fill_premiere_rush_continuations(rows)
-    rename_premiere_rushes(rows)
+    rename_premiere_rushes([row for year in sorted(timeline) for row in timeline[year]])
     return timeline

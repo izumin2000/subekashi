@@ -212,7 +212,7 @@ class TimelineImporter:
         # このrunでカテゴリを決めた曲。複数の行に一致する曲のカテゴリが毎回行ごとに入れ替わらないよう、最初の行のカテゴリにする
         # カテゴリが空欄の行はカテゴリを決めないため含めない
         self.categorized_song_ids = set()
-        # このrunでプレラを決めた曲。カテゴリと同様に、最初の行のプレラにする
+        # このrunでプレラを決めた曲（プ列が「︙」でプレラ無しに決めた曲を含む）。カテゴリと同様に、最初の行のプレラにする
         self.prushed_song_ids = set()
         # プレラごとの、日付が離れた行の曲にプレラを付けた警告（#1381）。1回の実行でプレラごとに1件にまとめる
         self.prush_gap_warnings = {}
@@ -406,7 +406,7 @@ class TimelineImporter:
             self.subeana_song_ids.add(song.id)
         if row.category:
             self.categorized_song_ids.add(song.id)
-        if row.premiere_rush:
+        if row.premiere_rush or row.premiere_rush_excluded:
             self.prushed_song_ids.add(song.id)
         self.result.created.append(song)
         return song.id
@@ -433,15 +433,19 @@ class TimelineImporter:
                 new_category = category
             self.categorized_song_ids.add(song_id)
         # プ列が空欄の行は、登録されているプレラを消さない
+        # プ列が「︙」の行は、プレラ期間内でもプレラに参加していない曲のため、プレラを登録せず、登録されているプレラを消す（#1363）
         prush_name = row.premiere_rush
         new_prush_id = None
-        if prush_name:
+        clear_prush = False
+        if (prush_name or row.premiere_rush_excluded) and song_id not in self.prushed_song_ids:
             current_key = get_prush_key(self.prush_names[state.prush_id]) if state.prush_id else None
-            if song_id not in self.prushed_song_ids and get_prush_key(prush_name) != current_key:
+            if row.premiere_rush_excluded:
+                clear_prush = state.prush_id is not None
+            elif get_prush_key(prush_name) != current_key:
                 new_prush_id = self.get_prush_id(row)
                 self.check_prush_gap(new_prush_id, row)
             self.prushed_song_ids.add(song_id)
-        if not (new_urls or new_imitate_ids or new_category or new_prush_id):
+        if not (new_urls or new_imitate_ids or new_category or new_prush_id or clear_prush):
             self.result.unchanged += 1
             return
 
@@ -463,8 +467,8 @@ class TimelineImporter:
             song.category = new_category
             state.category = new_category
 
-        if new_prush_id:
-            changes.append(["プレラ", self.prush_names.get(song.prush_id, ""), self.prush_names[new_prush_id]])
+        if new_prush_id or clear_prush:
+            changes.append(["プレラ", self.prush_names.get(song.prush_id, ""), self.prush_names[new_prush_id] if new_prush_id else ""])
             labels.append("プレラ")
             song.prush_id = new_prush_id
             state.prush_id = new_prush_id
