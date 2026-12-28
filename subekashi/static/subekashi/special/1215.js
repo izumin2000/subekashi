@@ -9,7 +9,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const buttonContent = `<i class="fas fa-magic"></i><span class="icon-p-big">スペシャルデザイン</span>`;
 
   const actionButtonsEle = document.querySelector(".action-buttons");
-  actionButtonsEle.querySelector("a").remove();
+  actionButtonsEle.querySelector('a[href$="/edit/"]')?.remove();
   actionButtonsEle.insertAdjacentHTML(
     "afterbegin",
     `<button type="button" id="special-button" class="action-button">${buttonContent}</button>`,
@@ -39,7 +39,7 @@ function special() {
   const setProgress = showTrainApproaching();
 
   // アニメーションオブジェクト
-  const triangleSvg = `<svg wigth="456" height="396" viewBox="0 0 304 264"><path d="M 152 2.5 2 262.5 h 300 z" style="fill: none; stroke: #ffffff; stroke-width: 2;"></path></svg>`;
+  const triangleSvg = `<svg width="456" height="396" viewBox="0 0 304 264"><path d="M 152 2.5 2 262.5 h 300 z" style="fill: none; stroke: #ffffff; stroke-width: 2;"></path></svg>`;
   const bgElement = cEl("div");
   bgElement.className = "special-object";
   bgElement.innerHTML = `
@@ -57,7 +57,7 @@ function special() {
   body.append(bgElement);
 
   // アニメーションオブジェクトを変化させるためのマーカーを取得
-  const markedRects = getLyricMarkedRects();
+  const markers = getLyricMarkers();
 
   // スクロール時の挙動
   let nowState = "";
@@ -72,10 +72,13 @@ function special() {
 
     // アニメーションオブジェクトの形態変化を計算する
 
-    if (!markedRects) return;
+    if (!markers) return;
     // 下にメニューがある場合もあったりするので、スクロール位置は若干上にいる扱い
-    const nowShowing = scrollTop + window.innerHeight - 100;
-    const marking = markedRects.findLast((m) => m.rect.top < nowShowing);
+    // マーカーの位置は、クリック時のスクロール位置やリサイズで変わるので毎回測る
+    const nowShowing = window.innerHeight - 100;
+    const marking = markers.findLast(
+      (m) => m.el.getBoundingClientRect().top < nowShowing,
+    );
 
     /**@type {"4"|"3"|"4-twice"} */
     let newState = "4";
@@ -109,6 +112,7 @@ function special() {
   }
 
   window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
   onScroll();
 }
 
@@ -336,12 +340,12 @@ function showTrainApproaching() {
 }
 
 /**
- * @typedef {object} MarkedRect
- * @prop {DOMRect} rect
+ * @typedef {object} Marker
+ * @prop {Element} el
  * @prop {string} name
  */
 
-function getLyricMarkedRects() {
+function getLyricMarkers() {
   const lyrics = gID("lyrics");
   if (!lyrics) return;
 
@@ -353,10 +357,12 @@ function getLyricMarkedRects() {
     [47, "starttwice"],
   ];
 
-  return markings.map(
-    /**@returns {MarkedRect}*/ (marking) => ({
-      name: marking[1],
-      rect: lyrics.children[marking[0]].getBoundingClientRect(),
-    }),
-  );
+  return markings
+    .map(
+      /**@returns {Marker}*/ (marking) => ({
+        name: marking[1],
+        el: lyrics.children[marking[0]],
+      }),
+    )
+    .filter((m) => m.el);
 }
