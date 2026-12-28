@@ -387,7 +387,8 @@ class GetTimelineTest(SimpleTestCase):
         self.assertEqual([row.premiere_rush_excluded for row in timeline[2024]], [True, False])
 
     def test_premiere_rush_is_renamed(self, mock_build):
-        # 年表の同名の別の開催（2026年の「年末プレラ3」）を、結合したセル・「︙」・翌年のシートの先頭の行も含めて読み替える（#1381）
+        # 年表の同名の別の開催（2026年の「年末プレラ3」）を、結合したセル・翌年のシートの行も含めて読み替える（#1381）
+        # 「︙」の行はプレラに参加していないため、読み替えずにプレラ無しにする（#1363）
         spreadsheets = self.get_spreadsheets(mock_build)
         spreadsheets.get.return_value.execute.return_value = {"sheets": [
             {"properties": {"title": "2022年"}},
@@ -403,7 +404,7 @@ class GetTimelineTest(SimpleTestCase):
                 make_row(premiere_rush="年末プレラ7", title="曲3"),
                 make_row(premiere_rush="年末プレラ3", title="曲4"),
             ]},
-            {"values": [EXPECTED_HEADER, make_row(date="1/1", premiere_rush="︙", title="曲5")]},
+            {"values": [EXPECTED_HEADER, make_row(date="1/1", premiere_rush="年末プレラ3", title="曲5"), make_row(premiere_rush="︙", title="曲6")]},
         ]}
         timeline = get_timeline([2022, 2026, 2027])
 
@@ -412,7 +413,8 @@ class GetTimelineTest(SimpleTestCase):
             [row.premiere_rush for row in timeline[2026]],
             ["年末プレラ3(Scratch)", "年末プレラ3(Scratch)", "年末プレラ7", "年末プレラ3(Scratch)"],
         )
-        self.assertEqual([row.premiere_rush for row in timeline[2027]], ["年末プレラ3(Scratch)"])
+        self.assertEqual([row.premiere_rush for row in timeline[2027]], ["年末プレラ3(Scratch)", ""])
+        self.assertEqual([row.premiere_rush_excluded for row in timeline[2027]], [False, True])
 
     def test_uses_only_api_key(self, mock_build):
         # APIキーでは公開されているスプレッドシートの読み取りしかできない
