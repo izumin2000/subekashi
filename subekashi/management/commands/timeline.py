@@ -4,7 +4,7 @@ from django.utils import timezone
 from config.settings import ROOT_URL
 from config.local_settings import ERROR_DISCORD_URL
 from subekashi.lib.discord import send_discord
-from subekashi.lib.timeline import FIRST_YEAR, TimelineError, get_sheet_title, get_timeline
+from subekashi.lib.timeline import FIRST_YEAR, TimelineError, get_sheet_title, get_timeline, get_timeline_url
 from subekashi.lib.timeline_import import import_timeline
 from collections import Counter
 from dataclasses import asdict
@@ -102,6 +102,14 @@ class Command(BaseCommand):
                 f"カテゴリ「{category}」の{count}行は、登録・更新するかが決まっていないためスキップしました"
             ))
 
+        # 年表の同名の別の開催が同じプレラになっていないかの確認（#1381）。付け終わった曲は警告を繰り返さないため、通知は1回で済む
+        # ERROR_DISCORD_URLは公開チャンネルのため、年表（公開）の情報だけを送る。dry-runでは通知しない
+        for warning in result.prush_gap_warnings:
+            message = self.get_prush_gap_message(warning)
+            self.stderr.write(self.style.WARNING(message))
+            if not dry_run:
+                send_discord(ERROR_DISCORD_URL, message)
+
         self.stdout.write(self.style.SUCCESS(
             f"{'（dry-run）' if dry_run else ''}新規作成：{len(result.created)}件、更新：{len(result.updated)}件、"
             f"変更なし：{result.unchanged}件、ロックのためスキップ：{result.lock}件、"
@@ -109,6 +117,17 @@ class Command(BaseCommand):
         ))
         for reason, count in Counter(reason for _, reason in result.skipped).most_common():
             self.stdout.write(f"  {reason}：{count}件")
+
+    def get_prush_gap_message(self, warning):
+        row = warning.row
+        days = (row.date - warning.prush_date).days
+        message = (
+            f"プレラ「{warning.prush_name}」（{warning.prush_date}から）に、{days}日離れた行の曲を{warning.count}件付けました"
+            f"（最初の行：{get_sheet_title(row.year)}{row.row}行目、{row.date}）。"
+            "年表の別の開催が同じ名前になっていないか確認し、そうならPREMIERE_RUSH_RENAMESに読み替えを追加してください"
+        )
+        url = get_timeline_url(row.sheet_id, row.row) if row.sheet_id is not None else None
+        return f"{message}\n{url}" if url else message
 
     def add_arguments(self, parser):
         parser.add_argument("-y", "--year", nargs="+", type=int, help="読み取る年（複数指定可）")

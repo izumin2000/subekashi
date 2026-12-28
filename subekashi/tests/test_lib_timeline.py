@@ -17,6 +17,7 @@ from googleapiclient.errors import HttpError
 
 from subekashi.lib.timeline import (
     EXPECTED_HEADER, TimelineError, TimelineRow, fill_premiere_rush_continuations, get_timeline, get_timeline_url, parse_sheet,
+    rename_premiere_rushes,
 )
 
 
@@ -246,6 +247,73 @@ class FillPremiereRushContinuationsTest(SimpleTestCase):
         self.assertEqual([row.premiere_rush for row in rows], ["", ""])
 
 
+class RenamePremiereRushesTest(SimpleTestCase):
+    def make_rows(self, *premiere_rushes_and_dates):
+        return [
+            TimelineRow(
+                year=2026, row=i + 2, date=row_date, premiere_rush=premiere_rush, title="曲", author="", badge="", category="",
+                motif1="", motif2="", urls=[], decode_date="", decode_urls=[], lyrics_url="", distribution="",
+                distribution2="", distribution_urls=[], notes=[],
+            )
+            for i, (premiere_rush, row_date) in enumerate(premiere_rushes_and_dates)
+        ]
+
+    def test_renames_from_start_date(self):
+        # 2026年の「年末プレラ3」はScratchの年末プレラで、2022年の「年末プレラ３」とは別の開催（#1381）
+        rows = self.make_rows(
+            ("年末プレラ3", date(2026, 12, 1)),
+            ("年末プレラ3", date(2026, 12, 25)),
+            ("年末プレラ3", date(2027, 1, 1)),
+        )
+        rename_premiere_rushes(rows)
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ3(Scratch)"] * 3)
+
+    def test_renames_full_width_name(self):
+        # 全角・半角を揃えて比べる
+        rows = self.make_rows(("年末プレラ３", date(2026, 12, 26)))
+        rename_premiere_rushes(rows)
+
+        self.assertEqual(rows[0].premiere_rush, "年末プレラ3(Scratch)")
+
+    def test_keeps_rows_before_start_date(self):
+        # 2022年の年末プレラ3は、2023年1月1日の行まで同じ名前（全角・半角が違う）で続く
+        rows = self.make_rows(
+            ("年末プレラ３", date(2022, 12, 29)),
+            ("年末プレラ3", date(2023, 1, 1)),
+            ("年末プレラ3", date(2026, 11, 30)),
+        )
+        rename_premiere_rushes(rows)
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ３", "年末プレラ3", "年末プレラ3"])
+
+    def test_keeps_other_rows(self):
+        # 名前が違う行・プ列が空欄の行・日付の無い行は読み替えない
+        rows = self.make_rows(
+            ("年末プレラ7", date(2026, 12, 25)),
+            ("", date(2026, 12, 25)),
+            ("年末プレラ3", None),
+        )
+        rename_premiere_rushes(rows)
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ7", "", "年末プレラ3"])
+
+    @patch("subekashi.lib.timeline.PREMIERE_RUSH_RENAMES", [
+        ("年末プレラ３", date(2026, 12, 1), "年末プレラ3(Scratch)"),
+        ("夏プレラ4", date(2027, 8, 1), "夏プレラ4(Scratch)"),
+    ])
+    def test_uses_each_rename(self):
+        # 読み替えは複数登録でき、名前は全角・半角を揃えて比べる
+        rows = self.make_rows(
+            ("年末プレラ3", date(2026, 12, 25)),
+            ("夏プレラ4", date(2027, 8, 10)),
+            ("夏プレラ4", date(2026, 8, 10)),
+        )
+        rename_premiere_rushes(rows)
+
+        self.assertEqual([row.premiere_rush for row in rows], ["年末プレラ3(Scratch)", "夏プレラ4(Scratch)", "夏プレラ4"])
+
+
 @override_settings(GOOGLE_SHEETS_SPREADSHEET_ID="sheet-id", GOOGLE_SHEETS_API_KEY="dummy-key")
 @patch("subekashi.lib.timeline.build")
 class GetTimelineTest(SimpleTestCase):
@@ -308,6 +376,34 @@ class GetTimelineTest(SimpleTestCase):
 
         self.assertEqual([row.premiere_rush for row in timeline[2023]], ["", "年末プレラ４", "年末プレラ４"])
         self.assertEqual([row.premiere_rush for row in timeline[2024]], ["年末プレラ４", ""])
+
+    def test_premiere_rush_is_renamed(self, mock_build):
+        # 年表の同名の別の開催（2026年の「年末プレラ3」）を、結合したセル・「︙」・翌年のシートの先頭の行も含めて読み替える（#1381）
+        spreadsheets = self.get_spreadsheets(mock_build)
+        spreadsheets.get.return_value.execute.return_value = {"sheets": [
+            {"properties": {"title": "2022年"}},
+            {"properties": {"title": "2026年"}, "merges": [{"startRowIndex": 1, "endRowIndex": 3, "startColumnIndex": 1, "endColumnIndex": 2}]},
+            {"properties": {"title": "2027年"}},
+        ]}
+        spreadsheets.values.return_value.batchGet.return_value.execute.return_value = {"valueRanges": [
+            {"values": [EXPECTED_HEADER, make_row(date="12/29", premiere_rush="年末プレラ３", title="曲0")]},
+            {"values": [
+                EXPECTED_HEADER,
+                make_row(date="12/25", premiere_rush="年末プレラ3", title="曲1"),
+                make_row(title="曲2"),
+                make_row(premiere_rush="年末プレラ7", title="曲3"),
+                make_row(premiere_rush="年末プレラ3", title="曲4"),
+            ]},
+            {"values": [EXPECTED_HEADER, make_row(date="1/1", premiere_rush="︙", title="曲5")]},
+        ]}
+        timeline = get_timeline([2022, 2026, 2027])
+
+        self.assertEqual([row.premiere_rush for row in timeline[2022]], ["年末プレラ３"])
+        self.assertEqual(
+            [row.premiere_rush for row in timeline[2026]],
+            ["年末プレラ3(Scratch)", "年末プレラ3(Scratch)", "年末プレラ7", "年末プレラ3(Scratch)"],
+        )
+        self.assertEqual([row.premiere_rush for row in timeline[2027]], ["年末プレラ3(Scratch)"])
 
     def test_uses_only_api_key(self, mock_build):
         # APIキーでは公開されているスプレッドシートの読み取りしかできない
