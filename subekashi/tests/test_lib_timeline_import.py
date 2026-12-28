@@ -4,7 +4,7 @@ lib/timeline_import.py のテスト（すべあな界隈年表から曲を登録
 モチーフ列から模倣元のタイトルを取り出す処理と、年表の行から曲を新規作成・更新する処理を検証する。
 行のURL（URL列・URL2列）が登録されている曲を更新し、どのURLも登録されていなければ新規作成する。
 どのURLも登録されていなくても、歌詞列の曲とタイトルか作者が一致すればその曲を更新する。
-タイトル・作者は更新せず、URL・模倣は追加のみ、カテゴリは年表の値にする。Historyの編集者はid=1のEditor。
+タイトル・作者は更新せず、URL・模倣は追加のみ、カテゴリは年表の値にする。ロックされた曲は更新しない。Historyの編集者はid=1のEditor。
 """
 from datetime import date, timedelta
 from unittest.mock import MagicMock, patch
@@ -426,13 +426,41 @@ class ImportTimelineTest(TestCase):
         song1.refresh_from_db()
         self.assertEqual(song1.category, "song")
 
-    def test_updates_locked_song(self):
+    def test_skips_update_of_locked_song(self):
+        # ロックされた曲は、年表からカテゴリ・URL・模倣・プレラを更新せず、Historyも作らない
+        create_song("原曲")
         song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"], is_lock=True)
-        import_timeline([make_row(category="アレンジ", urls=["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])])
+        post_time = song.post_time - timedelta(days=1)
+        Song.objects.filter(pk=song.pk).update(post_time=post_time)
+        result = import_timeline([make_row(
+            category="アレンジ", motif1="原曲枠", premiere_rush="年末プレラ５",
+            urls=["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"],
+        )])
 
         song.refresh_from_db()
-        self.assertEqual(song.category, "arrange")
-        self.assertEqual(song_urls(song), ["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])
+        self.assertEqual(song.category, "song")
+        self.assertEqual(song_urls(song), ["https://youtu.be/aaaaaaaaaaa"])
+        self.assertFalse(song.imitates.exists())
+        self.assertIsNone(song.prush_id)
+        self.assertEqual(song.post_time, post_time)
+        self.assertFalse(History.objects.exists())
+        self.assertEqual(result.lock, 1)
+        self.assertEqual((result.created, result.updated, result.unchanged, result.skipped), ([], [], 0, []))
+
+    def test_counts_locked_songs_for_each_row(self):
+        # 変更の有無によらず、ロックされた曲に一致した行を1行ずつ数え、ロックされていない曲の更新は止めない
+        create_song("ロックされた曲1", urls=["https://youtu.be/aaaaaaaaaaa"], is_lock=True)
+        create_song("ロックされた曲2", urls=["https://youtu.be/aaaaaaaaaaB"], is_lock=True)
+        unlocked = create_song("ロックされていない曲", urls=["https://youtu.be/aaaaaaaaaaC"])
+        result = import_timeline([
+            make_row(row=2, urls=["https://youtu.be/aaaaaaaaaaa"]),
+            make_row(row=3, category="アレンジ", urls=["https://youtu.be/aaaaaaaaaaB"]),
+            make_row(row=4, category="アレンジ", urls=["https://youtu.be/aaaaaaaaaaC"]),
+        ])
+
+        unlocked.refresh_from_db()
+        self.assertEqual(unlocked.category, "arrange")
+        self.assertEqual((result.lock, len(result.updated), result.unchanged), (2, 1, 0))
 
     def test_does_not_add_imitates_to_questionable_song(self):
         # 界隈曲?の曲は、編集画面と同様に模倣を登録しない
@@ -779,6 +807,21 @@ class SaveSongTimelinesTest(TestCase):
         self.assertEqual(result.unchanged, 1)
         self.assertEqual(self.get_timeline(updated), (2024, 1000, 2, False))
         self.assertEqual(self.get_timeline(unchanged), (2024, 1000, 3, True))
+
+    def test_locked_song(self):
+        # ロックされた曲は更新しなくても、年表の行は保存する（スキップ扱いにすると、既にある年表の行が削除されてしまう）
+        locked = create_song("ロックされた曲", urls=["https://youtu.be/AAAAAAAAAAA"], is_lock=True)
+        moved = create_song("行が移動したロックされた曲", urls=["https://youtu.be/AAAAAAAAAAB"], is_lock=True)
+        SongTimeline.objects.create(song=moved, year=2024, sheet_id=1000, row=10, is_lyrics_blank=True)
+        result = import_timeline([
+            make_row(row=2, urls=["https://youtu.be/AAAAAAAAAAA"], category="カバー"),
+            make_row(row=3, urls=["https://youtu.be/AAAAAAAAAAB"], lyrics_url=f"https://lyrics.imicomweb.com/songs/{moved.id}"),
+        ])
+
+        self.assertEqual(result.lock, 2)
+        self.assertEqual(self.get_timeline(locked), (2024, 1000, 2, True))
+        self.assertEqual(self.get_timeline(moved), (2024, 1000, 3, False))
+        self.assertEqual(SongTimeline.objects.count(), 2)
 
     def test_lyrics_column_is_not_blank(self):
         # 歌詞列が空でなければ、別の曲のURLなどが書かれていても「年表に登録する」にしない
