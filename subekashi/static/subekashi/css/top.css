@@ -13,7 +13,7 @@
     padding: 70px 90px;
     box-sizing: border-box;
     overflow: hidden;
-    background: #111 url("../image/guide.webp") center / cover no-repeat;
+    background: #111 url("../image/top/guide.webp") center / cover no-repeat;
 }
 
 /* PCの上メニュー：ロゴの行と、メニューの行の分の余白と、下の線（グローバルヘッダーはメニューの中に重ねて表示する） */
