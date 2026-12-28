@@ -1584,6 +1584,20 @@ class SongViewTest(TestCase):
         self.assertContains(response, "&lt;b&gt;曲&lt;/b&gt;</a>")
         self.assertNotContains(response, "<b>曲</b></a>")
 
+    def test_related_song_title_of_only_combining_mark_gets_base(self):
+        """#1371: 結合文字だけのタイトルは幅が0でリンクを押せないため、土台の点線の丸（◌）を付けて表示すること"""
+        author = Author.objects.create(name="結合文字の作者")
+        full = Song.objects.create(title="\u0307")
+        short = Song.objects.create(title="\u0307[short]")
+        full.authors.set([author])
+        short.authors.set([author])
+
+        short_response = self.client.get(reverse("subekashi:song", args=[short.id]))
+        self.assertContains(short_response, f'<a href="{reverse("subekashi:song", args=[full.id])}">\u25cc\u0307</a>')
+
+        full_response = self.client.get(reverse("subekashi:song", args=[full.id]))
+        self.assertContains(full_response, f'<a href="{reverse("subekashi:song", args=[short.id])}">\u25cc\u0307[short]</a>')
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class SongNewViewTest(TestCase):
