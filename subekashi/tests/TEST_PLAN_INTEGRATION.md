@@ -954,14 +954,24 @@ YouTube Data API は外部サービスのため、`unittest.mock.patch` でモ�
 | 操作 | `manage.py timeline --year 2018` |
 | 検証 | 曲のカテゴリが年表の値になり、編集者id=1のHistoryが作られ、標準出力に「曲のカテゴリを編集（`<ROOT_URL>/songs/<id>`）」と「更新：1件」が出る |
 
-#### 22-3. `--dry-run`
+#### 22-3. ロックされた曲は更新しない
+
+`TimelineCommandTest.test_does_not_update_locked_songs`
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | 行のURLが登録されている`is_lock=True`の曲のカテゴリが年表と異なる |
+| 操作 | `manage.py timeline --year 2018` |
+| 検証 | 曲のカテゴリは変わらず、Historyも作られない。標準出力に「更新：0件」「ロックのためスキップ：1件」が出る（年表の行の保存は単体テスト計画書の27-3） |
+
+#### 22-4. `--dry-run`
 
 | 項目 | 内容 |
 | --- | --- |
 | 操作 | `manage.py timeline --year 2018 --dry-run` |
 | 検証 | 結果は出力されるが、Song・SongLink・History・Editor・SongTimeline（#1269）は保存されない |
 
-#### 22-4. 曲のページの「年表に登録する」「年表で見る」ボタン（#1269）
+#### 22-5. 曲のページの「年表に登録する」「年表で見る」ボタン（#1269）
 
 `TimelineCommandTest.test_song_page_opens_timeline_row`
 

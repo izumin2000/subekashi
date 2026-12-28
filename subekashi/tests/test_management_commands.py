@@ -1607,7 +1607,7 @@ class TimelineCommandTest(TestCase):
         for title in ["曲1", "曲2", "曲3"]:
             song = Song.objects.get(title=title)
             self.assertIn(f"{title}を新規作成（{ROOT_URL}/songs/{song.id}）", out)
-        self.assertIn("新規作成：3件、更新：0件、変更なし：0件、対象外のカテゴリ：0件、スキップ：0件", out)
+        self.assertIn("新規作成：3件、更新：0件、変更なし：0件、ロックのためスキップ：0件、対象外のカテゴリ：0件、スキップ：0件", out)
         self.assertEqual(err, "")
         mock_send_discord.assert_not_called()
 
@@ -1619,6 +1619,21 @@ class TimelineCommandTest(TestCase):
 
         self.assertIn(f"曲のカテゴリを編集（{ROOT_URL}/songs/{song.id}）", out)
         self.assertIn("新規作成：0件、更新：1件", out)
+
+    def test_does_not_update_locked_songs(self, mock_get_timeline, mock_send_discord):
+        # ロックされた曲は更新せず、「ロックのためスキップ」に数える（スキップ：の件数には含めない）
+        song = Song.objects.create(title="曲", is_lock=True)
+        SongLink.objects.create(url="https://youtu.be/20180000002").songs.add(song)
+        mock_get_timeline.return_value = {2018: [make_timeline_row(2018, 2, "曲", category="アレンジ")]}
+        out, err = self._run("--year", "2018")
+
+        song.refresh_from_db()
+        self.assertEqual(song.category, "song")
+        self.assertFalse(History.objects.exists())
+        self.assertNotIn("を編集", out)
+        self.assertIn("新規作成：0件、更新：0件、変更なし：0件、ロックのためスキップ：1件、対象外のカテゴリ：0件、スキップ：0件", out)
+        self.assertEqual(err, "")
+        mock_send_discord.assert_not_called()
 
     def test_outputs_skipped_rows(self, mock_get_timeline, mock_send_discord):
         mock_get_timeline.return_value = {2018: [
