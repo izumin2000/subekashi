@@ -722,6 +722,79 @@ class ImportTimelineTest(TestCase):
 
         self.assertEqual(result.created[0].prush, first)
 
+    def test_warns_prush_far_from_first_date_on_create(self):
+        # 年表の同名の別の開催（2022年の「年末プレラ３」と2026年の「年末プレラ3」）が同じプレラになったときに気づけるよう警告する（#1381）
+        prush = Prush.objects.create(name="年末プレラ３", date=date(2022, 12, 29))
+        row = make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 25))
+        result = import_timeline([row])
+
+        self.assertEqual(result.created[0].prush, prush)
+        self.assertEqual(len(result.prush_gap_warnings), 1)
+        warning = result.prush_gap_warnings[0]
+        self.assertEqual((warning.prush_name, warning.prush_date, warning.row, warning.count), ("年末プレラ３", date(2022, 12, 29), row, 1))
+
+    def test_warns_prush_far_from_first_date_on_update(self):
+        prush = Prush.objects.create(name="年末プレラ３", date=date(2022, 12, 29))
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"], prush=Prush.objects.create(name="年末プレラ7", date=date(2026, 12, 25)))
+        result = import_timeline([make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 26))])
+
+        song.refresh_from_db()
+        self.assertEqual(song.prush, prush)
+        self.assertEqual([(warning.prush_name, warning.count) for warning in result.prush_gap_warnings], [("年末プレラ３", 1)])
+
+    def test_prush_gap_warning_is_one_per_prush(self):
+        # 同じ実行で同じプレラに付けた曲は、最初の行で1件にまとめ、付けた曲の数を数える
+        Prush.objects.create(name="年末プレラ３", date=date(2022, 12, 29))
+        Prush.objects.create(name="夏プレラ", date=date(2022, 8, 1))
+        rows = [
+            make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 25), title="曲1", urls=["https://youtu.be/aaaaaaaaaaa"]),
+            make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 26), title="曲2", urls=["https://youtu.be/bbbbbbbbbbb"]),
+            make_row(premiere_rush="夏プレラ", date=date(2026, 8, 1), title="曲3", urls=["https://youtu.be/ccccccccccc"]),
+        ]
+        result = import_timeline(rows)
+
+        self.assertEqual(
+            [(warning.prush_name, warning.row.title, warning.count) for warning in result.prush_gap_warnings],
+            [("年末プレラ３", "曲1", 2), ("夏プレラ", "曲3", 1)],
+        )
+
+    def test_prush_gap_warning_threshold(self):
+        # 90日以上離れた行から警告する。2022年の年末プレラ３は、2023年1月1日の行（3日後）まで続く
+        first_date = date(2022, 12, 29)
+        for days, warns in [(3, False), (89, False), (90, True)]:
+            with self.subTest(days=days):
+                name = f"プレラ{days}"
+                Prush.objects.create(name=name, date=first_date)
+                result = import_timeline([make_row(
+                    premiere_rush=name, date=first_date + timedelta(days=days), urls=[f"https://youtu.be/aaaaaaaa{days:03d}"],
+                )])
+
+                self.assertEqual(len(result.prush_gap_warnings), 1 if warns else 0)
+
+    def test_no_prush_gap_warning_without_date(self):
+        # プレラの日付か行の日付が無いときは、離れているか分からないため警告しない
+        Prush.objects.create(name="年末プレラ３")
+        Prush.objects.create(name="夏プレラ", date=date(2022, 8, 1))
+        result = import_timeline([
+            make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 25), title="曲1", urls=["https://youtu.be/aaaaaaaaaaa"]),
+            make_row(premiere_rush="夏プレラ", title="曲2", urls=["https://youtu.be/bbbbbbbbbbb"]),
+        ])
+
+        self.assertEqual(result.prush_gap_warnings, [])
+
+    def test_no_prush_gap_warning_for_new_prush(self):
+        result = import_timeline([make_row(premiere_rush="年末プレラ3(Scratch)", date=date(2026, 12, 25))])
+
+        self.assertEqual(result.prush_gap_warnings, [])
+
+    def test_no_prush_gap_warning_after_prush_is_set(self):
+        # プレラを付け終わった曲では警告を繰り返さない（Discordの通知を1回で済ませる）
+        Prush.objects.create(name="年末プレラ３", date=date(2022, 12, 29))
+        row = make_row(premiere_rush="年末プレラ3", date=date(2026, 12, 25))
+
+        self.assertEqual(len(import_timeline([row]).prush_gap_warnings), 1)
+        self.assertEqual(import_timeline([row]).prush_gap_warnings, [])
+
     def test_updates_prush(self):
         song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"])
         import_timeline([make_row(premiere_rush="年末プレラ５")])

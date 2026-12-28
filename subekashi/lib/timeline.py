@@ -5,6 +5,7 @@ from subekashi.lib.youtube import get_error_reasons
 from dataclasses import dataclass
 from datetime import date
 import re
+import unicodedata
 
 
 # すべあな界隈年表の読み取り・解析に失敗した
@@ -28,6 +29,12 @@ PREMIERE_RUSH_COLUMN = 1
 LYRICS_COLUMN = 14
 
 DATE_PATTERN = re.compile(r"(\d{1,2})/(\d{1,2})")
+
+# 年表のプ列の名前が同じでも別の開催のプレラを、別のプレラとして登録するための読み替え（#1381）
+# （年表のプ列の名前、この日付以降の行、読み替え後の名前）。年表は修正できないため、衝突に気づいたらここに足す
+PREMIERE_RUSH_RENAMES = [
+    ("年末プレラ3", date(2026, 12, 1), "年末プレラ3(Scratch)"),
+]
 
 
 @dataclass
@@ -112,6 +119,24 @@ def fill_premiere_rush_continuations(rows):
         if is_premiere_rush_continuation(row.premiere_rush):
             row.premiere_rush = previous
         previous = row.premiere_rush
+
+
+# プレラの名前は、年末のプレラが翌年まで続くときなどに全角・半角が違うことがある（「年末プレラ３」と「年末プレラ3」）ため、揃えて比べる
+def get_prush_key(name):
+    return unicodedata.normalize("NFKC", name).strip()
+
+
+# PREMIERE_RUSH_RENAMESに一致する行のプレラの名前を読み替える。全角・半角を揃えて比べ、日付の無い行は読み替えない
+def rename_premiere_rushes(rows):
+    renames = [(get_prush_key(name), start_date, new_name) for name, start_date, new_name in PREMIERE_RUSH_RENAMES]
+    for row in rows:
+        if not row.premiere_rush or row.date is None:
+            continue
+        key = get_prush_key(row.premiere_rush)
+        for name_key, start_date, new_name in renames:
+            if key == name_key and row.date >= start_date:
+                row.premiere_rush = new_name
+                break
 
 
 # 列の並びが変わったまま読み取ると別の列の値が入るため、見出しが想定と異なる場合はTimelineErrorを送出する
@@ -202,5 +227,7 @@ def get_timeline(years):
         # APIは値が0の項目をレスポンスから省くため、シートのIDが無ければ0（最初に作られたシート）にする
         sheet_id = sheet["properties"].get("sheetId", 0)
         timeline[year] = parse_sheet(year, value_range.get("values", []), sheet.get("merges", []), sheet_id)
-    fill_premiere_rush_continuations([row for year in sorted(timeline) for row in timeline[year]])
+    rows = [row for year in sorted(timeline) for row in timeline[year]]
+    fill_premiere_rush_continuations(rows)
+    rename_premiere_rushes(rows)
     return timeline

@@ -1,5 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from urllib.parse import urlparse
 from django.db import transaction
 from django.utils import timezone
@@ -12,6 +13,7 @@ from subekashi.lib.song_service import (
     create_song,
     get_short_base_title,
 )
+from subekashi.lib.timeline import TimelineRow, get_prush_key
 from subekashi.lib.url import clean_url, get_allow_media
 from subekashi.constants.constants import SUBEANA_AUTHOR_ID
 import re
@@ -56,6 +58,10 @@ LYRICS_URL_PATTERN = re.compile(r"lyrics\.imicomweb\.com/songs/(\d+)")
 VARIATION_SELECTOR = "\ufe0f"
 ZERO_WIDTH_JOINER = "\u200d"
 
+# プレラが年表で最初に出てくる日付から、これ以上離れた行の曲にプレラを付けるときは警告する（#1381）
+# 年表の同名の別の開催（年末プレラ3など）が同じプレラになっていることに気づくため。1つのプレラの期間は最長でも8日
+PRUSH_GAP_WARNING_DAYS = 90
+
 
 # 行を登録・更新しない理由
 # 行ごとのトランザクションはロールバックされるが、メモリ上のキャッシュ（曲・URL・模倣・プレラなど）は戻らないため、
@@ -73,6 +79,15 @@ class SongState:
     is_lock: bool
 
 
+# プレラが年表で最初に出てくる日付から離れた行の曲に、そのプレラを付けた。row はその最初の行、count は付けた曲の数
+@dataclass
+class PrushGapWarning:
+    prush_name: str
+    prush_date: date
+    row: TimelineRow
+    count: int
+
+
 @dataclass
 class TimelineImportResult:
     created: list = field(default_factory=list)
@@ -82,6 +97,7 @@ class TimelineImportResult:
     excluded: int = 0
     unknown_categories: list = field(default_factory=list)
     skipped: list = field(default_factory=list)
+    prush_gap_warnings: list = field(default_factory=list)
 
 
 def is_emoji(char):
@@ -175,11 +191,6 @@ def get_song_urls(urls):
     return song_urls
 
 
-# プレラの名前は、年末のプレラが翌年まで続くときなどに全角・半角が違うことがある（「年末プレラ３」と「年末プレラ3」）ため、揃えて比べる
-def get_prush_key(name):
-    return unicodedata.normalize("NFKC", name).strip()
-
-
 # Historyの編集者（開発者）を返す。削除されていたらid=1で作り直す
 def get_editor():
     editor, _ = Editor.objects.get_or_create(pk=EDITOR_ID)
@@ -203,6 +214,8 @@ class TimelineImporter:
         self.categorized_song_ids = set()
         # このrunでプレラを決めた曲。カテゴリと同様に、最初の行のプレラにする
         self.prushed_song_ids = set()
+        # プレラごとの、日付が離れた行の曲にプレラを付けた警告（#1381）。1回の実行でプレラごとに1件にまとめる
+        self.prush_gap_warnings = {}
         # 曲ごとの、年表で曲が載っている行（曲のページの「年表で見る」ボタンに使う、#1269）。カテゴリと同様に、最初の行にする
         self.timeline_rows = {}
 
@@ -267,6 +280,18 @@ class TimelineImporter:
             self.prush_names[prush.id] = prush.name
             self.prush_dates[prush.id] = prush.date
         return self.prush_ids[key]
+
+    # 曲にプレラを付けるときに呼ぶ。付け終わった曲は付け替えないため、次の実行では警告を繰り返さない
+    def check_prush_gap(self, prush_id, row):
+        prush_date = self.prush_dates.get(prush_id)
+        if prush_date is None or row.date is None or (row.date - prush_date).days < PRUSH_GAP_WARNING_DAYS:
+            return
+        warning = self.prush_gap_warnings.get(prush_id)
+        if warning is None:
+            warning = PrushGapWarning(self.prush_names[prush_id], prush_date, row, 0)
+            self.prush_gap_warnings[prush_id] = warning
+            self.result.prush_gap_warnings.append(warning)
+        warning.count += 1
 
     # プレラの日付は、年表でそのプレラが最初に出てくる行の日付にする
     # 曲の検索の選択肢の並びに使うため、曲を登録・更新しない行（対象外のカテゴリ・スキップした行）の日付も使う
@@ -356,6 +381,7 @@ class TimelineImporter:
         song.imitates.add(*imitate_ids)
         if row.premiere_rush:
             song.prush_id = self.get_prush_id(row)
+            self.check_prush_gap(song.prush_id, row)
             song.save(update_fields=["prush"])
 
         editor = get_editor()
@@ -413,6 +439,7 @@ class TimelineImporter:
             current_key = get_prush_key(self.prush_names[state.prush_id]) if state.prush_id else None
             if song_id not in self.prushed_song_ids and get_prush_key(prush_name) != current_key:
                 new_prush_id = self.get_prush_id(row)
+                self.check_prush_gap(new_prush_id, row)
             self.prushed_song_ids.add(song_id)
         if not (new_urls or new_imitate_ids or new_category or new_prush_id):
             self.result.unchanged += 1

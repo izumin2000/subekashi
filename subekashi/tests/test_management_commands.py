@@ -38,7 +38,7 @@ from subekashi.management.commands.deploy import (
 )
 from subekashi.management.commands.sitemap import Command as SitemapCommand
 from config.settings import ROOT_URL
-from subekashi.models import Ai, Author, Editor, History, Song, SongLink, SongTimeline, Stats, Word
+from subekashi.models import Ai, Author, Editor, History, Prush, Song, SongLink, SongTimeline, Stats, Word
 
 STATIC_STORAGE = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -1695,6 +1695,44 @@ class TimelineCommandTest(TestCase):
 
         self.assertContains(response, 'href="https://docs.google.com/spreadsheets/d/sheet-id/edit#gid=2018&amp;range=5:5" class="action-button" target="_blank"><i class="fas fa-table"></i><span class="icon-p-big">年表で見る</span>')
         self.assertNotContains(response, "年表に登録する")
+
+    def make_prush_gap_rows(self):
+        # 2022年の「年末プレラ３」が登録されている状態で、1457日後の2026年の行に同じプレラが付く
+        Prush.objects.create(name="年末プレラ３", date=date(2022, 12, 29))
+        row = make_timeline_row(2026, 5, "曲1", date(2026, 12, 25))
+        row.premiere_rush = "年末プレラ3"
+        return {2026: [row]}
+
+    @override_settings(GOOGLE_SHEETS_SPREADSHEET_ID="sheet-id")
+    def test_warns_prush_gap_and_notifies_discord(self, mock_get_timeline, mock_send_discord):
+        # 年表の同名の別の開催が同じプレラになったことに気づけるよう、出力とDiscordに警告を出す（#1381）
+        mock_get_timeline.return_value = self.make_prush_gap_rows()
+        _, err = self._run("--year", "2026")
+
+        message = (
+            "プレラ「年末プレラ３」（2022-12-29から）に、1457日離れた行の曲を1件付けました（最初の行：2026年5行目、2026-12-25）。"
+            "年表の別の開催が同じ名前になっていないか確認し、そうならPREMIERE_RUSH_RENAMESに読み替えを追加してください"
+            "\nhttps://docs.google.com/spreadsheets/d/sheet-id/edit#gid=2026&range=5:5"
+        )
+        self.assertIn(message, err)
+        mock_send_discord.assert_called_once()
+        self.assertEqual(mock_send_discord.call_args.args[1], message)
+
+    def test_prush_gap_message_without_spreadsheet_id(self, mock_get_timeline, mock_send_discord):
+        # スプレッドシートのIDが設定されていない環境では、年表のURLを付けない
+        mock_get_timeline.return_value = self.make_prush_gap_rows()
+        with override_settings(GOOGLE_SHEETS_SPREADSHEET_ID=""):
+            self._run("--year", "2026")
+
+        mock_send_discord.assert_called_once()
+        self.assertNotIn("docs.google.com", mock_send_discord.call_args.args[1])
+
+    def test_dry_run_prush_gap_does_not_notify_discord(self, mock_get_timeline, mock_send_discord):
+        mock_get_timeline.return_value = self.make_prush_gap_rows()
+        _, err = self._run("--year", "2026", "--dry-run")
+
+        self.assertIn("プレラ「年末プレラ３」（2022-12-29から）に、1457日離れた行の曲を1件付けました", err)
+        mock_send_discord.assert_not_called()
 
     def test_warns_years_without_sheet(self, mock_get_timeline, mock_send_discord):
         mock_get_timeline.return_value = {2018: [make_timeline_row(2018, 2, "曲1")]}
