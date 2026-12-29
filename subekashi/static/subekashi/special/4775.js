@@ -85,7 +85,16 @@ async function play() {
     const BEAT_TIME = 60 * 4 / 132;
 
     const audio = new Audio(`${baseURL()}/static/subekashi/special/4775.mp3`);
-    audio.play();
+    // 曲が終わったら、残りの演出を出さずに停止する
+    audio.addEventListener('ended', stop);
+    // 停止した直後のplay()の失敗は、エラーにしない
+    const fail = () => {
+        if (signal.aborted) return;
+        stop();
+        showToast("error", "音源を再生できませんでした。");
+    };
+    audio.addEventListener('error', fail);
+    audio.play().catch(fail);
     signal.addEventListener('abort', () => {
         audio.pause();
         audio.currentTime = 0;
@@ -111,9 +120,6 @@ async function play() {
             await waitUntilAudioTime(audio, (57 + 2.625 * i) * BEAT_TIME, signal);
             showToast("warning", "ーー・ ーー・ ーー・ ・・・ー ーー・ ーー・ ・・・ー");
         }
-        // 曲の終了まで待つ
-        await waitUntilAudioTime(audio, Infinity, signal);
-        stop();
     } catch (e) {
         if (e.name !== 'AbortError') {
             console.error('play aborted with error:', e);
@@ -148,7 +154,7 @@ function scrollWithAudio(audio, startSeconds, pixelsPerSecond, signal) {
     update();
 }
 
-// 音源の再生位置が指定の秒数になるか、曲が終わるまで待つ（Abort対応）
+// 音源の再生位置が指定の秒数になるまで待つ（Abort対応）
 function waitUntilAudioTime(audio, seconds, signal) {
     return new Promise((resolve, reject) => {
         let timeout;
@@ -158,7 +164,7 @@ function waitUntilAudioTime(audio, seconds, signal) {
         };
         const check = () => {
             const remaining = seconds - audio.currentTime;
-            if (remaining <= 0 || audio.ended) {
+            if (remaining <= 0) {
                 signal.removeEventListener('abort', onAbort);
                 resolve();
                 return;
