@@ -937,6 +937,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | short 版の曲（#667） | 同じ名義の full 版がある | song-info に「full版」の行があり、full 版の曲へのリンクが表示される |
 | short 版・full 版がない曲（#667） | 関係する曲がない | 「full版」「short版」の行が表示されない |
 | タイトルのエスケープ（#667） | full 版のタイトルが `<b>曲</b>` | リンクのタイトルがエスケープされて表示される |
+| 結合文字だけのタイトル（#1371） | 同じ名義の full 版のタイトルが結合文字 `U+0307` だけ、short 版が `U+0307[short]` | full 版・short 版へのリンクのテキストに、土台の点線の丸（`U+25CC`）が前に付く（`<a href="...">◌̇</a>`・`<a href="...">◌̇[short]</a>`）。付けないとリンクの幅が0になり押せない。幅はPlaywrightで確認 |
 | 年表で見るボタン（#1269） | `SongTimeline`（`sheet_id=123`・`row=45`・`is_lyrics_blank=False`）がある曲、`GOOGLE_SHEETS_SPREADSHEET_ID`を設定 | 「編集履歴」の右隣に、`https://docs.google.com/spreadsheets/d/<スプレッドシートのID>/edit#gid=123&range=45:45`（シートの45行目を選択した状態）を新しいタブで開く「年表で見る」ボタン（`fas fa-table`）を表示する。「年表に登録する」は表示しない |
 | 年表に登録するボタン（#1269） | `is_lyrics_blank=True`（URL列で一致した行の歌詞列が空） | 「編集履歴」の右隣に、`#gid=123&range=O45`（歌詞列のセル。行を選択したまま貼り付けると行の全てのセルに入るため）を開く「年表に登録する」ボタン（`fas fa-table`と、検索フォームの`small-icon`と同じく小さくして5px空けた`fas fa-exclamation`、`id="timeline-register"`、`data-song-url="<ROOT_URL>/songs/<id>/"`）を表示し、「年表で見る」は表示しない。クリックすると曲のページのURLをコピーしてから年表を新しいタブで開き、開いたタブの`opener`を外す。コピーを待った後の`window.open`はSafari（特にiOS）でポップアップとしてブロックされることがあるため、`null`が返ればこのタブで年表を開く（nonce付きのscriptの`addEventListener`。`window.open`が`null`を返す場合も含めて動作はPlaywrightで確認） |
 | 年表に載っていない曲（#1269） | `SongTimeline`が無い曲 | 「年表で見る」「年表に登録する」のボタンを表示しない |
@@ -3746,6 +3747,26 @@ URLから、公式がiframeでの埋め込みに対応しているサービス�
 
 ---
 
+### 31. `templatetags/song_title.py` — 曲のタイトルの表示（#1371）
+
+**テストファイル**: `tests/test_templatetags_song_title.py`
+
+#### 31-1. `visible_title(title)`
+
+結合文字（Unicodeのカテゴリが`M`）で始まるタイトルは、土台となる文字がなく幅が0で表示されるため、リンクにすると押せない。結合文字を単独で表示するときの土台の点線の丸（`U+25CC`）を前に付ける。曲ページのfull版・short版へのリンク（`song.html`）で使う。
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| 結合文字だけのタイトル | `"\u0307"` | `"\u25cc\u0307"` |
+| ほかの結合文字 | `"\u0323"`、`"\u0307\u0307"` | 前に`"\u25cc"`が付く |
+| 結合文字で始まるタイトル | `"\u0307[short]"` | `"\u25cc\u0307[short]"` |
+| 通常のタイトル | `"鏡"`、`"[short]"` | そのまま |
+| 土台の文字の後ろの結合文字 | `"e\u0301"`、`"鏡\u0307"` | そのまま |
+| 空のタイトル | `""` | そのまま |
+| テンプレートでのエスケープ | `"\u0307<b>"` をテンプレートのフィルター（`visible_title`）に通して描画 | `"\u25cc\u0307&lt;b&gt;"`（HTMLエスケープされる） |
+
+---
+
 ## テスト優先度
 
 | 優先度 | 対象 | 理由 |
@@ -3809,7 +3830,8 @@ subekashi/tests/
 ├── test_data_json.py               # 実装済み: 開発用の初期データ（data.json）の網羅・statsコマンドとの一致・主要画面の表示
 ├── test_templatetags_song_card.py  # 実装済み: song_card テンプレートタグ
 ├── test_templatetags_ogp.py        # 実装済み: ogp テンプレートタグ
-└── test_templatetags_changes.py    # 実装済み: changes テンプレートタグ
+├── test_templatetags_changes.py    # 実装済み: changes テンプレートタグ
+└── test_templatetags_song_title.py # 実装済み: song_title テンプレートタグ
 
 article/
 └── tests.py                        # 実装済み: ArticlesView・DefaultArticleView
