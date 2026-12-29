@@ -31,6 +31,9 @@
         </p>
     </form>
     <h1>返信一覧</h1>
+    <input type="search" id="contact-search" placeholder="お問い合わせと返信をキーワードで検索" aria-label="お問い合わせと返信をキーワードで検索" autocomplete="off">
+    <p id="contact-count">{{ contact_qs|length }}件</p>
+    <p id="contact-empty" hidden>該当する返信はありません。</p>
     {% for contact in contact_qs %}
         <div class="contact">
             <p class="meta">No. {{ contact.id }}　投稿日：{{ contact.post_time }}</p>
