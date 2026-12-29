@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from subekashi.models import Song, Author, SongLink
+from subekashi.models import Song, Author, Prush, SongLink
 from typing import Dict
 import urllib.request
 import json
@@ -7,6 +7,12 @@ import json
 class Command(BaseCommand):
     help = "公開環境のすべかしから指定した曲またはすべての曲をコピーする。すでにあるファイルは上書きしない。"
     original_song_api = "https://lyrics.imicomweb.com/api/song/"
+    original_prush_api = "https://lyrics.imicomweb.com/api/prush/"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._prushes = {}
+        self._prush_dates = None
 
     def request_all_songs(self):
         prompted = input("大量の曲を取得しようとしています。続行しますか？(Y/n) ")
@@ -159,6 +165,30 @@ class Command(BaseCommand):
                 f"  [{song.id}] 模倣元ID {target_id} はローカルに存在しないためスキップしました。"
             ))
 
+    # 公開環境のプレラの日付。ローカルに無いプレラを作るときだけ取得し、取得できなければ日付なしで作る
+    def get_original_prush_dates(self):
+        if self._prush_dates is None:
+            self._prush_dates = {}
+            try:
+                with urllib.request.urlopen(self.original_prush_api + "?size=1000") as res:
+                    body = json.load(res)
+                self._prush_dates = {prush['name']: prush['date'] for prush in body['result']}
+            except (OSError, ValueError, KeyError) as e:
+                self.stdout.write(self.style.WARNING(f"プレラの日付を取得できなかったため、日付なしで作成します。\n{e}"))
+        return self._prush_dates
+
+    # APIはプレラを名前で返すため、名前からPrushを取得する。ローカルに無ければ作る
+    def get_prush(self, name):
+        if not name:
+            return None
+        if name not in self._prushes:
+            prush = Prush.objects.filter(name=name).first()
+            if prush is None:
+                prush = Prush.objects.create(name=name, date=self.get_original_prush_dates().get(name))
+                self.stdout.write(f"  プレラ「{name}」を作成しました。")
+            self._prushes[name] = prush
+        return self._prushes[name]
+
     def json_to_song(self, songjson: Dict):
         # ユーザーが削除した曲（#1239）と同じIDで作成するとIDが重複するため、all_objectsで存在を確認する
         if Song.all_objects.filter(pk=songjson["id"]).exists():
@@ -175,8 +205,11 @@ class Command(BaseCommand):
         imitates_data = songjson.pop('imitates', [])
         songjson.pop('imitateds', [])  # 逆参照は imitates から自動管理されるため不要
 
+        # prushはAPIではプレラの名前で返るため、Prushに変換する
+        prush = self.get_prush(songjson.pop('prush', None))
+
         # Songオブジェクトを作成
-        song = Song(**songjson)
+        song = Song(**songjson, prush=prush)
 
         # authors/urls/imitatesデータを一時的に保存（保存後に設定するため）
         song._authors_data = authors_data

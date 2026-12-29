@@ -12,14 +12,16 @@ ai: Song.lyricsの単語をランダムに入れ替えてgenetype="janome"のAi�
 stats: 月次統計(Stats)を最古のSongの月〜今月まで再計算する処理（#334）を検証する。
 timeline: すべあな界隈年表の2018年〜今年（日本時間）のシートを読み取り、曲を登録・更新する処理（#52）を検証する。
 deploy: リロードの再試行と、失敗を終了コード（CommandError）で伝える処理（#1300）を検証する。
+copysong: 公開環境のAPIがプレラを名前で返す曲をコピーする処理（#1367）を検証する。
 """
 import json
 import os
 import stat
 import subprocess
 import tempfile
+import urllib.error
 from datetime import date, datetime, timedelta, timezone as dt_timezone
-from io import StringIO
+from io import BytesIO, StringIO
 from unittest.mock import MagicMock, call, mock_open, patch
 
 import requests
@@ -1983,3 +1985,133 @@ class DeployCommandTest(TestCase):
 
                 mock_check_output.assert_not_called()
                 mock_post.assert_not_called()
+
+
+def make_copysong_json(song_id, prush=None):
+    return {
+        "id": song_id, "authors": [{"id": 1, "name": "コピー作者"}], "url": [f"https://youtu.be/copy{song_id:07d}"],
+        "imitateds": [], "prush": prush, "title": f"コピー曲{song_id}", "lyrics": "歌詞",
+        "post_time": "2025-07-20T04:59:30+09:00", "upload_time": "2025-05-06T01:15:32+09:00",
+        "is_original": True, "is_joke": False, "is_deleted": False, "is_draft": False, "is_inst": False,
+        "is_subeana": False, "is_special": False, "is_lock": False, "is_limited": False, "is_questionable": False,
+        "view": 10, "like": 1, "category": "song", "imitates": [],
+    }
+
+
+class CopysongCommandTest(TestCase):
+    """copysongコマンドのテスト。公開環境のAPIはurlopenをモックする（#1367）"""
+
+    SONG_API = "https://lyrics.imicomweb.com/api/song/"
+    PRUSH_API = "https://lyrics.imicomweb.com/api/prush/"
+
+    def mock_urlopen(self, bodies):
+        # URLの先頭が一致するAPIのJSONを返す。値が例外のときはそれを投げる
+        def fake_urlopen(req):
+            url = getattr(req, "full_url", req)
+            for prefix, body in bodies.items():
+                if url.startswith(prefix):
+                    if isinstance(body, Exception):
+                        raise body
+                    return BytesIO(json.dumps(body).encode())
+            raise AssertionError(f"想定外のURL: {url}")
+
+        return patch("subekashi.management.commands.copysong.urllib.request.urlopen", side_effect=fake_urlopen)
+
+    def requested_urls(self, mock):
+        return [getattr(c.args[0], "full_url", c.args[0]) for c in mock.call_args_list]
+
+    def run_command(self, *args):
+        out = StringIO()
+        call_command("copysong", *args, stdout=out)
+        return out.getvalue()
+
+    def prush_body(self, *prushes):
+        return {"count": len(prushes), "result": [{"id": i, "name": name, "date": d} for i, (name, d) in enumerate(prushes, 1)]}
+
+    def test_id_copies_song_with_prush_name(self):
+        # APIはプレラをidではなく名前で返すため、Prushに変換して付ける
+        bodies = {
+            self.SONG_API: make_copysong_json(5001, prush="晩夏プレラ５"),
+            self.PRUSH_API: self.prush_body(("晩夏プレラ５", "2025-08-30")),
+        }
+        with self.mock_urlopen(bodies):
+            self.run_command("--id", "5001")
+
+        song = Song.objects.get(pk=5001)
+        self.assertEqual(song.prush.name, "晩夏プレラ５")
+        self.assertEqual(Prush.objects.get(name="晩夏プレラ５").date, date(2025, 8, 30))
+        self.assertEqual(list(song.authors.values_list("name", flat=True)), ["コピー作者"])
+        self.assertEqual(list(song.links.values_list("url", flat=True)), ["https://youtu.be/copy0005001"])
+
+    def test_id_without_prush_does_not_create_prush(self):
+        with self.mock_urlopen({self.SONG_API: make_copysong_json(5001)}) as mock_urlopen:
+            self.run_command("--id", "5001")
+
+        self.assertIsNone(Song.objects.get(pk=5001).prush)
+        self.assertFalse(Prush.objects.exists())
+        self.assertEqual(self.requested_urls(mock_urlopen), [self.SONG_API + "5001"])
+
+    def test_id_uses_existing_prush_without_requesting_prush_api(self):
+        existing = Prush.objects.create(name="晩夏プレラ５", date=date(2025, 8, 31))
+        with self.mock_urlopen({self.SONG_API: make_copysong_json(5001, prush="晩夏プレラ５")}) as mock_urlopen:
+            self.run_command("--id", "5001")
+
+        self.assertEqual(Song.objects.get(pk=5001).prush, existing)
+        self.assertEqual(Prush.objects.count(), 1)
+        self.assertEqual(Prush.objects.get().date, date(2025, 8, 31))
+        self.assertEqual(self.requested_urls(mock_urlopen), [self.SONG_API + "5001"])
+
+    def test_prush_without_date_when_prush_api_fails(self):
+        # プレラの日付を取得できなくても、曲のコピーは続ける
+        bodies = {
+            self.SONG_API: make_copysong_json(5001, prush="晩夏プレラ５"),
+            self.PRUSH_API: urllib.error.URLError("接続できません"),
+        }
+        with self.mock_urlopen(bodies):
+            out = self.run_command("--id", "5001")
+
+        self.assertEqual(Song.objects.get(pk=5001).prush.name, "晩夏プレラ５")
+        self.assertIsNone(Prush.objects.get().date)
+        self.assertIn("プレラの日付を取得できなかったため、日付なしで作成します。", out)
+
+    def test_prush_without_date_when_not_in_prush_api(self):
+        bodies = {
+            self.SONG_API: make_copysong_json(5001, prush="晩夏プレラ５"),
+            self.PRUSH_API: self.prush_body(("別のプレラ", "2025-08-30")),
+        }
+        with self.mock_urlopen(bodies):
+            self.run_command("--id", "5001")
+
+        self.assertEqual(Song.objects.get(pk=5001).prush.name, "晩夏プレラ５")
+        self.assertIsNone(Prush.objects.get().date)
+
+    def test_id_skips_existing_song_without_creating_prush(self):
+        Song.objects.create(id=5001, title="すでにある曲")
+        with self.mock_urlopen({self.SONG_API: make_copysong_json(5001, prush="晩夏プレラ５")}):
+            out = self.run_command("--id", "5001")
+
+        self.assertIn("ID 5001はすでに存在しています。", out)
+        self.assertFalse(Prush.objects.exists())
+        self.assertEqual(Song.objects.get(pk=5001).title, "すでにある曲")
+
+    def test_all_creates_each_prush_once_and_sets_it_to_songs(self):
+        songs = [
+            make_copysong_json(5001, prush="晩夏プレラ５"),
+            make_copysong_json(5002, prush="晩夏プレラ５"),
+            make_copysong_json(5003, prush="年末プレラ３"),
+            make_copysong_json(5004),
+        ]
+        bodies = {
+            self.SONG_API: {"result": songs},
+            self.PRUSH_API: self.prush_body(("晩夏プレラ５", "2025-08-30"), ("年末プレラ３", "2022-12-29")),
+        }
+        with self.mock_urlopen(bodies) as mock_urlopen, patch("builtins.input", return_value="y"):
+            self.run_command("--all")
+
+        self.assertEqual(Prush.objects.count(), 2)
+        self.assertEqual(
+            {song.id: song.prush.name if song.prush else None for song in Song.objects.select_related("prush")},
+            {5001: "晩夏プレラ５", 5002: "晩夏プレラ５", 5003: "年末プレラ３", 5004: None},
+        )
+        self.assertEqual(Prush.objects.get(name="年末プレラ３").date, date(2022, 12, 29))
+        self.assertEqual(len([url for url in self.requested_urls(mock_urlopen) if url.startswith(self.PRUSH_API)]), 1)
