@@ -6246,6 +6246,54 @@ class ContactViewTest(TestCase):
         response = self.client.get(reverse("subekashi:contact"), {"toast": "ok"})
         self.assertContains(response, "deleteToastUrlQuery()")
 
+    def _get_reply_list_soup(self):
+        Contact.objects.create(detail="回答済みの問い合わせ1", post_time=date(2026, 12, 1), answer="返信1")
+        Contact.objects.create(detail="回答済みの問い合わせ2", post_time=date(2026, 12, 2), answer="返信2")
+        Contact.objects.create(detail="未回答の問い合わせ", post_time=date(2026, 12, 3))
+        response = self.client.get(reverse("subekashi:contact"))
+        return BeautifulSoup(response.content, "html.parser")
+
+    def test_reply_list_has_search_input_outside_post_form(self):
+        # 返信一覧のキーワード検索（#1373）。投稿フォームの外に置き、入力しても送信フォームの検証や送信に巻き込まれないようにする
+        soup = self._get_reply_list_soup()
+        search = soup.select_one("input#contact-search")
+        self.assertIsNotNone(search)
+        self.assertTrue(search.get("aria-label"))
+        self.assertIsNone(soup.select_one("#contact-form #contact-search"))
+        self.assertIsNone(search.find_parent("form"))
+
+    def test_reply_list_count_is_number_of_answered_contacts(self):
+        # 検索前の件数は、回答済みのお問い合わせの件数（未回答は数えない）（#1373）
+        soup = self._get_reply_list_soup()
+        self.assertEqual(soup.select_one("#contact-count").get_text(strip=True), "2件")
+        self.assertEqual(len(soup.select("div.contact")), 2)
+
+    def test_reply_list_empty_message_is_hidden_initially(self):
+        # 該当なしの文言は、検索して0件になるまで隠しておく（#1373）
+        soup = self._get_reply_list_soup()
+        empty = soup.select_one("#contact-empty")
+        self.assertTrue(empty.has_attr("hidden"))
+        self.assertEqual(empty.get_text(strip=True), "該当する返信はありません。")
+
+    def test_each_reply_has_detail_and_answer_for_search(self):
+        # 検索はJSが各返信の .detail と .answer の文字列を対象にする。投稿日・Noは対象にしない（#1373）
+        soup = self._get_reply_list_soup()
+        for contact in soup.select("div.contact"):
+            self.assertIsNotNone(contact.select_one("p.detail"))
+            self.assertIsNotNone(contact.select_one("p.answer"))
+            self.assertFalse(contact.has_attr("hidden"))
+
+    def test_page_loads_contact_js(self):
+        soup = self._get_reply_list_soup()
+        self.assertIsNotNone(soup.select_one('script[src$="subekashi/js/contact.js"]'))
+
+    def test_contact_js_does_not_validate_form_on_search_input(self):
+        # 検索欄の入力で、送信フォームの「選択肢と詳細を入力してください」が出ないよう、検証は #contact-form の中の入力だけに付ける（#1373）
+        with open(finders.find("subekashi/js/contact.js"), encoding="utf-8") as f:
+            contact_js = f.read()
+        self.assertNotIn("document.querySelectorAll('input, textarea, select')", contact_js)
+        self.assertIn("#contact-form input", contact_js)
+
     @patch("subekashi.views.contact.send_discord", return_value=False)
     def test_post_discord_failure_redirects_with_error_toast(self, mock_send_discord):
         response = self.client.post(
