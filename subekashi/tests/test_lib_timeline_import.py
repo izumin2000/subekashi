@@ -121,7 +121,7 @@ class GetSongUrlsTest(SimpleTestCase):
         ])
 
         self.assertEqual(urls, [
-            "https://youtu.be/aaaaaaaaaaa", "https://nicovideo.jp/watch/sm1", "https://x.com/user/status/1",
+            "https://youtu.be/aaaaaaaaaaa", "https://nico.ms/sm1", "https://x.com/user/status/1",
             "https://youtu.be/bbbbbbbbbbb", "https://youtu.be/ccccccccccc",
         ])
 
@@ -144,14 +144,14 @@ class ImportTimelineTest(TestCase):
         self.assertEqual(result.created, [song])
         self.assertEqual(sorted(song.authors.values_list("name", flat=True)), ["作者A", "作者B"])
         self.assertEqual(song.category, "song")
-        self.assertEqual(song_urls(song), ["https://youtu.be/aaaaaaaaaaa", "https://nicovideo.jp/watch/sm1"])
+        self.assertEqual(song_urls(song), ["https://youtu.be/aaaaaaaaaaa", "https://nico.ms/sm1"])
         self.assertEqual(set(song.imitates.all()), {education, k2})
 
         history = song.histories.get()
         self.assertEqual(history.editor, self.editor)
         self.assertEqual(history.history_type, "new")
         self.assertEqual(history.title, "新しい曲を新規作成")
-        self.assertIn(["URL", "https://youtu.be/aaaaaaaaaaa,https://nicovideo.jp/watch/sm1"], history.changes)
+        self.assertIn(["URL", "https://youtu.be/aaaaaaaaaaa,https://nico.ms/sm1"], history.changes)
         self.assertIn(["カテゴリ", "曲"], history.changes)
         self.assertIn(["模倣", "教育\nK²"], history.changes)
 
@@ -346,6 +346,18 @@ class ImportTimelineTest(TestCase):
 
         self.assertEqual((result.created, result.unchanged), ([], 2))
         self.assertEqual(song_urls(song), ["https://nicovideo.jp/watch/sm1"])
+
+    def test_matches_nico_ms_url_with_nicovideo_url(self):
+        # #1374: ニコニコ動画の動画のURLはnico.msの短縮URLで保存するため、nicovideo.jpのURLの行も、nico.msで登録された曲に照合する
+        song = create_song("曲", urls=["https://nico.ms/sm1"])
+        result = import_timeline([
+            make_row(urls=["https://www.nicovideo.jp/watch/sm1"]),
+            make_row(urls=["https://sp.nicovideo.jp/watch/sm1?ref=user_video"]),
+            make_row(urls=["https://nico.ms/sm1"]),
+        ])
+
+        self.assertEqual((result.created, result.unchanged), ([], 3))
+        self.assertEqual(song_urls(song), ["https://nico.ms/sm1"])
 
     def test_youtube_id_is_case_sensitive(self):
         # YouTubeの動画IDは大文字小文字を区別するため、大文字小文字のみ違う動画は別の曲にする
@@ -576,7 +588,7 @@ class ImportTimelineTest(TestCase):
 
         song = result.created[0]
         self.assertEqual(len(result.created), 1)
-        self.assertEqual(song_urls(song), ["https://soundcloud.com/user/song", "https://nicovideo.jp/watch/sm1"])
+        self.assertEqual(song_urls(song), ["https://soundcloud.com/user/song", "https://nico.ms/sm1"])
         # 複数の行に一致する曲は、カテゴリが毎回行ごとに入れ替わらないよう最初の行のカテゴリにする
         song.refresh_from_db()
         self.assertEqual(song.category, "otomad")

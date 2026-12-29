@@ -2450,6 +2450,34 @@ class SongEditViewTest(TestCase):
         self.assertIn("既に登録されています", response.context["error"])
         self.assertFalse(self.song.links.exists())
 
+    def test_post_nicovideo_url_is_saved_as_nico_ms_url(self):
+        """#1374: ニコニコ動画の動画のURLは、www・スマホ版・http・クエリを揃えて、nico.msの短縮URLで保存すること"""
+        response = self.client.post(
+            reverse("subekashi:song_edit", args=[self.song.id]),
+            {
+                "title": "編集テスト曲",
+                "authors": "編集テスト作者",
+                "url": "https://www.nicovideo.jp/watch/sm12345678?ref=twitter,http://sp.nicovideo.jp/watch/sm1/,https://www.nicovideo.jp/user/12345",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertCountEqual(
+            self.song.links.values_list("url", flat=True),
+            ["https://nico.ms/sm12345678", "https://nico.ms/sm1", "https://nicovideo.jp/user/12345"],
+        )
+
+    def test_post_nicovideo_url_of_registered_nico_ms_url_returns_error(self):
+        """#1374: nicovideo.jpのURLとnico.msのURLは、同じ動画のURLとして重複を判定すること"""
+        link = SongLink.objects.create(url="https://nico.ms/sm12345678")
+        link.songs.add(Song.objects.create(title="既存曲"))
+        response = self.client.post(
+            reverse("subekashi:song_edit", args=[self.song.id]),
+            {"title": "編集テスト曲", "authors": "編集テスト作者", "url": "https://www.nicovideo.jp/watch/sm12345678?ref=twitter"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("既に登録されています", response.context["error"])
+        self.assertFalse(self.song.links.exists())
+
     def test_post_soundcloud_url_is_saved_in_formatted_form(self):
         """#1329: SoundCloudのURLは、スマホ版・開いたセットのクエリ・httpを揃えて保存すること"""
         response = self.client.post(

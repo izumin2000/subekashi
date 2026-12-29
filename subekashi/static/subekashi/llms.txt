@@ -86,7 +86,7 @@
 - `/api/song/?author_exact=全てあなたの所為です。&sort=id&size=20`: すべあなの曲を古い順に20件
 - `/api/song/?keyword=針&is_deleted=false&sort=-view&size=10`: 「針」を含む、公開されている曲を再生回数の多い順に10件
 - `/api/song/?imitate=1&sort=-id`: 曲1を模倣している曲を新しい順に
-- `/api/song/?url=nicovideo.jp/watch/sm33837379`: このURLの動画に結び付いた曲
+- `/api/song/?url=nico.ms/sm33837379`: このURLの動画に結び付いた曲（ニコニコ動画のURLは `nico.ms/<動画ID>` に揃えて保存している。`nicovideo.jp/watch/sm33837379` で渡しても同じ）
 
 ### `/api/songlink/` 動画などのURLと曲の対応
 

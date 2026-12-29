@@ -1,12 +1,11 @@
 import re
 from urllib.parse import quote, urlparse
-from subekashi.lib.url import is_youtube_url, get_youtube_id, format_bilibili_url
+from subekashi.lib.url import is_youtube_url, get_youtube_id, get_nicovideo_id, format_bilibili_url
 
 # 曲ページの埋め込みプレイヤー（#1254）
 # 公式がiframeでの埋め込みに対応していて、URLから埋め込み用のURLを作れるサービスのみ対象にする
 # shape: iframeの形（video: 16:9、audio: 横長のプレイヤー、playlist: 曲の一覧付きのプレイヤー、scratch: Scratchの作品）
 
-_NICOVIDEO_RE = re.compile(r'https?://(?:www\.|sp\.)?nicovideo\.jp/watch/((?:sm|nm|so)?[0-9]+)(?:[/?#]|$)')
 _BILIBILI_RE = re.compile(r'https://bilibili\.com/video/(BV1[0-9A-Za-z]{9})(?:\?p=([0-9]+))?$')
 _GOOGLE_DRIVE_RE = re.compile(r'https?://drive\.google\.com/file/(?:u/[0-9]+/)?d/([A-Za-z0-9_-]+)')
 _SCRATCH_RE = re.compile(r'https?://scratch\.mit\.edu/projects/([0-9]+)')
@@ -24,10 +23,10 @@ def _embed_youtube(url):
 
 
 def _embed_nicovideo(url):
-    match = _NICOVIDEO_RE.match(url)
-    if not match:
+    video_id = get_nicovideo_id(url)
+    if not video_id:
         return None
-    return {"src": f"https://embed.nicovideo.jp/watch/{match.group(1)}", "shape": "video"}
+    return {"src": f"https://embed.nicovideo.jp/watch/{video_id}", "shape": "video"}
 
 
 # 「soundcloud.com/<ユーザー>/<曲>」と「soundcloud.com/<ユーザー>/sets/<プレイリスト>」が対象。ユーザーのページは対象外

@@ -172,6 +172,21 @@ class SongAPIListTest(TestCase):
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["result"][0]["title"], "APIテスト曲1")
 
+    def test_url_filter_matches_nico_ms_url_by_nicovideo_url(self):
+        # #1374: ニコニコ動画のURLはnico.msの短縮URLで保存するが、nicovideo.jpのURL（https://の無いURLも）でも検索できる
+        link = SongLink.objects.create(url="https://nico.ms/sm33837379")
+        link.songs.add(self.song2)
+        for url in [
+            "nico.ms/sm33837379",
+            "nicovideo.jp/watch/sm33837379",
+            "www.nicovideo.jp/watch/sm33837379",
+            "https://www.nicovideo.jp/watch/sm33837379?ref=twitter",
+            "https://sp.nicovideo.jp/watch/sm33837379",
+        ]:
+            with self.subTest(url=url):
+                data = self.client.get("/api/song/", {"url": url}).json()
+                self.assertEqual([song["title"] for song in data["result"]], ["APIテスト曲2"])
+
     def test_pagination_size_is_respected(self):
         response = self.client.get("/api/song/", {"size": "1"})
         data = response.json()
@@ -375,6 +390,21 @@ class SongLinkAPITest(TestCase):
             "https://soundcloud.com/somnolence052/somnolence_7",
             "https://m.soundcloud.com/somnolence052/somnolence_7?in=somnolence052%2Fsets%2Fsomnolence",
             "http://soundcloud.com/somnolence052/somnolence_7/?utm_source=clipboard",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(self._get_link_ids(url), [link.id])
+
+    def test_nicovideo_url_is_found_by_unformatted_url(self):
+        # #1374: nicovideo.jp・スマホ版・クエリの付いたURLでも、nico.msの短縮URLで登録された動画のURLが見つかる
+        link = SongLink.objects.create(url="https://nico.ms/sm33837379")
+        for url in [
+            "https://nico.ms/sm33837379",
+            "https://www.nicovideo.jp/watch/sm33837379",
+            "http://sp.nicovideo.jp/watch/sm33837379?ref=user_video",
+            "https://nicovideo.jp/watch/sm33837379/",
+            "www.nicovideo.jp/watch/sm33837379",
+            # /api/songlink/は前後の空白を取り除かずにclean_urlへ渡す
+            " https://www.nicovideo.jp/watch/sm33837379 ",
         ]:
             with self.subTest(url=url):
                 self.assertEqual(self._get_link_ids(url), [link.id])

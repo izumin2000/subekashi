@@ -56,8 +56,36 @@ class GetEmbedNicovideoTest(SimpleTestCase):
         self.assertEqual(get_embed("https://www.nicovideo.jp/watch/sm1")["src"], "https://embed.nicovideo.jp/watch/sm1")
         self.assertEqual(get_embed("https://sp.nicovideo.jp/watch/sm1")["src"], "https://embed.nicovideo.jp/watch/sm1")
 
+    def test_short_url(self):
+        # #1374: 保存するURLはnico.msの短縮URL
+        self.assertEqual(
+            get_embed("https://nico.ms/sm12345678"),
+            {"src": "https://embed.nicovideo.jp/watch/sm12345678", "shape": "video"},
+        )
+        for video_id in ["nm1", "so1", "1234567890"]:
+            with self.subTest(video_id=video_id):
+                self.assertEqual(get_embed(f"https://nico.ms/{video_id}")["src"], f"https://embed.nicovideo.jp/watch/{video_id}")
+
+    def test_extra_path_after_video_id_is_ignored(self):
+        self.assertEqual(get_embed("https://nicovideo.jp/watch/sm1/foo")["src"], "https://embed.nicovideo.jp/watch/sm1")
+
+    def test_short_url_query_is_removed(self):
+        self.assertEqual(get_embed("https://nico.ms/sm12345678?ref=twitter")["src"], "https://embed.nicovideo.jp/watch/sm12345678")
+
     def test_non_video_pages_are_not_embedded(self):
-        for url in ["https://nicovideo.jp/user/12345", "https://nicovideo.jp/mylist/12345", "https://nicovideo.jp/watch/", "https://nicovideo.jp/watch/sm12345abc"]:
+        for url in [
+            "https://nicovideo.jp/user/12345",
+            "https://nicovideo.jp/mylist/12345",
+            "https://nicovideo.jp/watch/",
+            "https://nicovideo.jp/watch/sm12345abc",
+            "https://nico.ms/",
+            "https://nico.ms/user/12345",
+            "https://nico.ms/sm12345abc",
+            # ショート動画（ss）・生放送（lv）は埋め込まない
+            "https://nicovideo.jp/watch/ss46180469",
+            "https://nicovideo.jp/shorts/ss46639481",
+            "https://nicovideo.jp/watch/lv12345",
+        ]:
             with self.subTest(url=url):
                 self.assertIsNone(get_embed(url))
 

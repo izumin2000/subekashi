@@ -78,6 +78,12 @@
 | ビリビリ動画のURL（#1246） | `"https://www.bilibili.com/video/av417727107/,https://www.bilibili.com/video/BV1in4y1Q7qw/?p=2"` | `"https://bilibili.com/video/BV1qV411J7Kq,https://bilibili.com/video/BV1in4y1Q7qw?p=2"`（`format_bilibili_url` で揃える） |
 | SoundCloudのスマホ版・開いたセットのクエリ・http・末尾の`/`（#1329） | `"https://m.soundcloud.com/somnolence052/somnolence_7?in=somnolence052%2Fsets%2Fsomnolence,http://soundcloud.com/q4vgovlwwmsh/remix-wav/"` | `"https://soundcloud.com/somnolence052/somnolence_7,https://soundcloud.com/q4vgovlwwmsh/remix-wav"`（`format_soundcloud_url` で揃える） |
 | SoundCloudの短縮URL（#1329） | `"https://on.soundcloud.com/wlGn73KGoAXKoRFn6S/"` | `"https://on.soundcloud.com/wlGn73KGoAXKoRFn6S"`（`clean_url` は外部と通信しないため、転送先は取得しない） |
+| ニコニコ動画の動画のURL（#1374） | `"https://www.nicovideo.jp/watch/sm12345678?ref=twitter,http://sp.nicovideo.jp/watch/sm1/,https://nico.ms/sm2"` | `"https://nico.ms/sm12345678,https://nico.ms/sm1,https://nico.ms/sm2"`（`format_nicovideo_url` で揃える） |
+| 「https://」の無いニコニコ動画のURL（#1374） | `"nicovideo.jp/watch/sm33837379"` | `"https://nico.ms/sm33837379"`（`/api/song/?url=` などの検索で渡されるURL） |
+| 「https://」の無い`www.`付きのニコニコ動画のURL（#1374） | `"www.nicovideo.jp/watch/sm33837379"` | `"https://nico.ms/sm33837379"`（`//www.`の置き換えは「https://」が無いと効かないため、`get_nicovideo_id`が`www.`付きを受け付ける） |
+| 前後に空白のあるニコニコ動画のURL（#1374） | `" https://www.nicovideo.jp/watch/sm1 "`・`"https://youtu.be/dQw4w9WgXcQ, https://www.nicovideo.jp/watch/sm1 "` | `"https://nico.ms/sm1"`・`"https://youtu.be/dQw4w9WgXcQ,https://nico.ms/sm1"`（`clean_url`は前後の空白を取り除かないため、`get_nicovideo_id`が無視する） |
+| 対象外の動画ID（#1374） | `"https://www.nicovideo.jp/watch/ss46180469,https://nicovideo.jp/shorts/ss46639481"` | `"https://nicovideo.jp/watch/ss46180469,https://nicovideo.jp/shorts/ss46639481"`（`www.`を除くだけで、`nico.ms`にはしない） |
+| ニコニコ動画の動画以外のURL（#1374） | `"https://www.nicovideo.jp/user/12345,https://nicovideo.jp/mylist/12345/"` | `"https://nicovideo.jp/user/12345,https://nicovideo.jp/mylist/12345"`（`www.`・末尾の`/`のみ揃え、`nico.ms`にはしない） |
 
 #### 1-6. `get_allow_media(url)`
 
@@ -90,6 +96,9 @@
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（YouTube） | `https://youtuXbe.example.net/` | `False`（Issue #1056） |
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（X） | `https://xXcom.example.net/` | `False`（Issue #1056） |
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（ニコニコ動画） | `https://nicovideoXjp.example.net/` | `False`（Issue #1056） |
+| ニコニコ動画の短縮URL（#1374） | `https://nico.ms/sm12345678` | `result["id"] == "nicovideo"` |
+| ドメイン内の`.`が未エスケープだと誤マッチする文字列（ニコニコ動画の短縮URL） | `https://nicoXms.example.net/` | `False`（#1374） |
+| 境界チェックがないとなりすませるドメイン（ニコニコ動画の短縮URL） | `https://attacker-nico.ms/sm1`・`https://nico.ms.attacker.example/sm1` | `False`（#1374） |
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（SoundCloud） | `https://soundcloudXcom.example.net/` | `False`（Issue #1056） |
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（Bandcamp） | `https://bandcampXcom.example.net/` | `False`（Issue #1056） |
 | ドメイン内の`.`が未エスケープだと誤マッチする文字列（ビリビリ動画） | `https://bilibiliXcom.example.net/` | `False`（Issue #1056） |
@@ -103,7 +112,7 @@
 
 | テストケース | 入力 | 期待結果 |
 | --- | --- | --- |
-| 許可されているURL | `https://youtu.be/...`・`https://x.com/...`・`https://nicovideo.jp/...` | それぞれ `youtube`・`x`・`nicovideo`。`id`・`name`・`icon` を持つ |
+| 許可されているURL | `https://youtu.be/...`・`https://x.com/...`・`https://nicovideo.jp/...`・`https://nico.ms/...` | それぞれ `youtube`・`x`・`nicovideo`・`nicovideo`（#1374）。`id`・`name`・`icon` を持つ |
 | 追加したドメインのURL | `https://booth.pm/ja/items/5057223` | `booth`（「許可されていないURL」にならない、Issue #1247） |
 | 許可されていないURL | `https://totally-unknown-domain-abc123.example.com/` | `disallow` |
 
@@ -169,6 +178,40 @@ URLのリストの短縮URLを `resolve_soundcloud_short_url` で解決したリ
 | 上限を超える短縮URL | 異なる短縮URLが8つ | 先頭の5つだけ転送先になり、残りの3つは元のURLのまま。通信は5回 |
 | 繰り返しは上限に数えない | 異なる短縮URL5つを2回ずつ | 10個とも転送先になる。通信は5回 |
 | 空のリスト | `[]` | `[]`。通信しない |
+
+#### 1-13. `get_nicovideo_id(url)`（#1374）
+
+ニコニコ動画の動画のURL（`nicovideo.jp/watch/<動画ID>`・`nico.ms/<動画ID>`）から動画IDを取り出す。動画のURLでなければ`None`を返す。`embed.py`の埋め込みと`format_nicovideo_url`が使う。
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| URLの形 | `https://nicovideo.jp/watch/sm12345678`・`www.`・`http://`・`sp.nicovideo.jp`・`https://nico.ms/sm12345678`・`http://nico.ms/…`・「https://」の無い`nicovideo.jp/watch/…`・`www.nicovideo.jp/watch/…`・`sp.…`・`nico.ms/…`・大文字のスキーム・ホスト（`HTTPS://WWW.NICOVIDEO.JP/…`・`https://NICO.MS/…`） | いずれも`"sm12345678"` |
+| 前後の空白 | `" https://nicovideo.jp/watch/sm1"`・`"https://nicovideo.jp/watch/sm1 "`・`"\t www.nicovideo.jp/watch/sm1\n"` | `"sm1"`（`clean_url`は前後の空白を取り除かず、取り除かずに渡す経路（`/api/songlink/`など）もあるため無視する） |
+| 動画IDの後ろの余分なパス | `…/watch/sm1/foo`・`…/watch/sm1/foo/bar?x=1`・`https://nico.ms/sm1/foo` | `"sm1"`（動画IDの後ろは`/`・`?`・`#`か末尾であればよい。以前の埋め込みの判定と同じ） |
+| 動画IDの形 | `nm1`・`so1`・数字のみ（`1234567890`）を`nicovideo.jp/watch/…`と`nico.ms/…`で | それぞれ動画IDを返す |
+| クエリ・フラグメント・末尾の`/` | `…/watch/sm1?ref=twitter&from=30`・`…#comment`・`…/`・`https://nico.ms/sm1?ref=twitter` | `"sm1"` |
+| 大文字 | `http://www.nicovideo.jp/watch/SM1` | `"sm1"`（動画IDは小文字に揃える） |
+| 動画のURLではない | `nicovideo.jp/user/…`・`/mylist/…`・`/series/…`・`/watch/`・`/watch/sm12345abc`・`live.nicovideo.jp/watch/lv…`・`https://nico.ms/`・`nico.ms/user/…`・`nico.ms/sm12345abc`・YouTubeのURL・空文字・空白のみ | `None` |
+| 対象外の動画IDの形 | `/watch/ss46180469`・`/watch/lv12345`・`/watch/co12345`・`/watch/ch12345`・`/watch/sm`・`/watch/SS46180469`・`nico.ms/…`の同じID・`/shorts/ss46639481` | `None`（動画IDは`sm`・`nm`・`so`か数字のみ。形を足すときは正規表現とテストを一緒に直す） |
+| なりすましドメイン | `nicovideo.jp.attacker.example/watch/sm1`・`attacker.example/nicovideo.jp/watch/sm1`・`nicoXms.example.net/sm1`・`attacker-nico.ms/sm1`・`nico.ms.attacker.example/sm1` | `None` |
+
+#### 1-14. `format_nicovideo_url(url)`（#1374）
+
+ニコニコ動画の動画のURLを `https://nico.ms/<動画ID>` に短縮する。ユーザー・マイリスト・生放送など動画以外のURLは変えない。`clean_url`が呼ぶ。
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| 動画のURL | `https://nicovideo.jp/watch/sm12345678` | `"https://nico.ms/sm12345678"` |
+| `www.`・スマホ版・http | `https://www.nicovideo.jp/watch/sm12345678`・`http://nicovideo.jp/watch/…`・`https://sp.nicovideo.jp/watch/…` | `"https://nico.ms/sm12345678"` |
+| クエリ・フラグメント・末尾の`/` | `…?ref=twitter&from=30`・`…#comment`・`…/`・`https://nico.ms/sm12345678?ref=twitter` | `"https://nico.ms/sm12345678"` |
+| 短縮したURL | `https://nico.ms/sm12345678` | そのまま返す |
+| 「https://」の無いURL | `nicovideo.jp/watch/sm12345678`・`www.nicovideo.jp/watch/…`・`nico.ms/sm12345678` | `"https://nico.ms/sm12345678"` |
+| 前後の空白 | `" https://www.nicovideo.jp/watch/sm1"`・`"https://nicovideo.jp/watch/sm1\n"`・`" nico.ms/sm1 "` | `"https://nico.ms/sm1"` |
+| 動画IDの後ろの余分なパス | `https://nicovideo.jp/watch/sm1/foo?x=1` | `"https://nico.ms/sm1"` |
+| `http`の短縮URL | `http://nico.ms/sm12345678` | `"https://nico.ms/sm12345678"` |
+| 動画IDの大文字 | `http://www.nicovideo.jp/watch/SM12345678` | `"https://nico.ms/sm12345678"` |
+| 動画IDの形 | `nm1`・`so1`・数字のみ | `"https://nico.ms/<動画ID>"` |
+| 動画のURLではない | `nicovideo.jp/user/…`・`/mylist/…?ref=x`・`/watch/sm12345abc`・`/watch/ss46180469`・`/shorts/ss46639481`・`live.nicovideo.jp/watch/lv…`・`nico.ms/user/…`・`nicovideo.jp.attacker.example/watch/sm1`・YouTubeのURL・空文字 | そのまま返す |
 
 ---
 
@@ -537,6 +580,8 @@ A -`past`-> B -`spell`-> C -`abbr`-> D とつながり、DとEは`another`での
 | `vimesis`（DB REGEXP経由の境界チェック確認） | `https://main.vimesis.com/channel/@subekashi` のSongLinkが紐付いている曲 | 結果に含まれる。YouTube曲は含まれない（Issue #1056） |
 | `vimesis`（なりすましドメインの除外確認） | `https://vimesis.com.attacker.example/` のSongLinkが紐付いている曲 | 結果に含まれない（Issue #1056 レビュー指摘） |
 | `bowlroll`・`misskey`・`booth`・`piapro`・`rechord`・`dropbox`（DB REGEXP経由の確認） | それぞれのメディアのURL（boothはショップのサブドメイン）のSongLinkが紐付いている曲 | 結果に含まれる。YouTube曲は含まれない（Issue #1247） |
+| `nicovideo`（`nicovideo.jp`と`nico.ms`） | `https://nicovideo.jp/watch/sm1`・`https://nico.ms/sm2` のSongLinkが紐付いている曲 | 両方とも結果に含まれる（#1374） |
+| `nicovideo`（`nico.ms`のなりすましドメインの除外確認） | `https://nico.ms.attacker.example/sm1`・`https://attacker-nico.ms/sm1` のSongLinkが紐付いている曲 | 結果に含まれない（#1374） |
 
 #### 3-3-1. `filter_by_categorys(categorys)`（#423）
 
@@ -1033,6 +1078,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: 正規化が発生しない | `authors=`通常の作者名 | redirect先URLに`name_unified`は付与されない |
 | POST: ビリビリ動画のURL（#1246） | `url="https://www.bilibili.com/video/av417727107/?spm_id_from=...,https://www.bilibili.com/video/BV1in4y1Q7qw?p=2&vd_source=..."` | 302、`https://bilibili.com/video/BV1qV411J7Kq`・`https://bilibili.com/video/BV1in4y1Q7qw?p=2` で保存される |
 | POST: 登録済みのBV番号のURLと同じ動画のav番号のURL（#1246） | 別の曲に `https://bilibili.com/video/BV1qV411J7Kq` が紐付いている状態で `url="https://www.bilibili.com/video/av417727107/"` | HTTP 200、"既に登録されています" を含むエラー、URLは追加されない |
+| POST: ニコニコ動画のURL（#1374） | `url="https://www.nicovideo.jp/watch/sm12345678?ref=twitter,http://sp.nicovideo.jp/watch/sm1/,https://www.nicovideo.jp/user/12345"` | 302、`https://nico.ms/sm12345678`・`https://nico.ms/sm1`・`https://nicovideo.jp/user/12345` で保存される（動画のURLのみ`nico.ms`にする） |
+| POST: 登録済みのnico.msのURLと同じ動画のnicovideo.jpのURL（#1374） | 別の曲に `https://nico.ms/sm12345678` が紐付いている状態で `url="https://www.nicovideo.jp/watch/sm12345678?ref=twitter"` | HTTP 200、"既に登録されています" を含むエラー、URLは追加されない |
 | POST: SoundCloudのURL（#1329） | `url="https://m.soundcloud.com/somnolence052/somnolence_7?in=somnolence052%2Fsets%2Fsomnolence,http://soundcloud.com/q4vgovlwwmsh/remix-wav?utm_source=clipboard"` | 302、`https://soundcloud.com/somnolence052/somnolence_7`・`https://soundcloud.com/q4vgovlwwmsh/remix-wav` で保存される |
 | POST: 登録済みのURLと同じ曲のスマホ版・開いたセットのクエリ付きのURL（#1329） | 別の曲に `https://soundcloud.com/somnolence052/somnolence_7` が紐付いている状態で `url="https://m.soundcloud.com/somnolence052/somnolence_7?in=somnolence052%2Fsets%2Fsomnolence"` | HTTP 200、"既に登録されています" を含むエラー、URLは追加されない |
 | POST: 新しく追加したSoundCloudの短縮URL（#1329） | `url="https://on.soundcloud.com/wlGn73KGoAXKoRFn6S"`（`requests.get` をモックし、`Location` は `https://soundcloud.com/somnolence052/somnolence_7?utm_source=clipboard&...`） | 302、`https://soundcloud.com/somnolence052/somnolence_7` で保存される。通信は1回 |
@@ -1766,6 +1813,7 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | パラメータなし | GETリクエスト | HTTP 200、JSON形式の曲一覧 |
 | キーワード検索 | `?keyword=テスト` | HTTP 200、絞り込み結果 |
 | guesserのURL検索（#1117） | `?guesser=https://www.youtube.com/watch?v=<id>` | `https://youtu.be/<id>`のリンクを持つ曲のみが返る |
+| ニコニコ動画のURL検索（#1374） | `https://nico.ms/sm33837379` のリンクを持つ曲がある状態で、`?url=nico.ms/sm33837379`・`nicovideo.jp/watch/sm33837379`・`www.nicovideo.jp/watch/sm33837379`・`https://www.nicovideo.jp/watch/sm33837379?ref=twitter`・`https://sp.nicovideo.jp/watch/sm33837379` | いずれもその曲のみが返る（`url`は`clean_url`で`nico.ms`に揃えてから検索する） |
 | ページネーション | `?page=1&size=5` | HTTP 200、最大5件 |
 | 不正なsize | `?size=-1` | HTTP 200、デフォルトサイズで処理 |
 | 統計情報の含有 | GETリクエスト | レスポンスに `count`, `page`, `max_page` が含まれる |
@@ -1857,6 +1905,7 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | 表記の違うビリビリ動画のURL | `https://bilibili.com/video/BV1qV411J7Kq` の`SongLink`がある状態で、同じURL・`https://www.bilibili.com/video/av417727107/`・`https://m.bilibili.com/video/BV1qV411J7Kq/?spm_id_from=...&p=1` | いずれもその`SongLink`のみを返す |
 | 2パート目以降のURL | `https://www.bilibili.com/video/BV1qV411J7Kq?p=2` | 空（別の曲のことがあるため別のURLとして扱う） |
 | 表記の違うSoundCloudのURL（#1329） | `https://soundcloud.com/somnolence052/somnolence_7` の`SongLink`がある状態で、同じURL・`https://m.soundcloud.com/somnolence052/somnolence_7?in=somnolence052%2Fsets%2Fsomnolence`・`http://soundcloud.com/somnolence052/somnolence_7/?utm_source=clipboard` | いずれもその`SongLink`のみを返す（短縮URLは、公開APIが外部へ通信しないよう、このAPIでは解決しない） |
+| 表記の違うニコニコ動画のURL（#1374） | `https://nico.ms/sm33837379` の`SongLink`がある状態で、同じURL・`https://www.nicovideo.jp/watch/sm33837379`・`http://sp.nicovideo.jp/watch/sm33837379?ref=user_video`・`https://nicovideo.jp/watch/sm33837379/`・`www.nicovideo.jp/watch/sm33837379`・前後に空白のある`" https://www.nicovideo.jp/watch/sm33837379 "` | いずれもその`SongLink`のみを返す（`/api/songlink/`は前後の空白を取り除かずに`clean_url`へ渡す） |
 | URLに紐づく曲 | 曲に紐づくURLを`?url=`で指定 | `songs`にその曲が含まれる |
 | ユーザーが削除した曲（#1239） | 削除した曲と通常の曲に紐づくURL | `songs`に削除した曲は含まれない |
 | 削除した曲だけに紐づくURL（#1239） | 削除した曲だけに紐づくURL | `songs`が空（登録できるURLとして扱われる） |
@@ -3530,7 +3579,7 @@ YouTube Data API（`build`）はモック化する。「動画が存在しない
 | モチーフ2（模倣の形式） | `鵺🔢模倣`・`天秤にかけて🍁+模倣`・`蝕🍁🌌🌧️模倣`・`᠈[short]📺️模倣`・`全てが適当すぎた.模倣` | 末尾の「模倣」とその前のバッジ（絵文字と「+」）を削る前と後の順に候補にする：`["鵺🔢模倣", "鵺🔢", "鵺"]`。最後の候補は`天秤にかけて`・`蝕`・`᠈[short]`。`全てが適当すぎた.模倣`は`["全てが適当すぎた.模倣", "全てが適当すぎた."]` |
 | モチーフ2（矢印・模倣の無い形式） | `名の無い星`・`K²🔩`・空文字列 | `["名の無い星"]`・`["K²🔩", "K²"]`・`[]` |
 | 作者 | `作者A\n+作者B`・`作者A \n\n作者B`・`全て魚の所為で、`・`あんくらげ / Ankurage`・全角スペースのみ・空文字列 | 改行で区切り、2人目以降の先頭の「+」を削除する（`+SSBA`は`["+SSBA"]`のまま）。「、」「/」では区切らない。空白文字のみならそのまま1人の作者名にし、空文字列なら`[]` |
-| URL | YouTube（`www.`・`m.`・`&t=`付き）・ニコニコ動画・Twitter・`youtube.com/live/<id>`・「https://」の無い`youtu.be/<id>`・`youtube.com/post/`・Discordのメッセージのリンク・途中で切れたURL（`.be/<id>`）・URLでない文字列・255文字を超えるURL | `https://youtu.be/<id>`・`https://nicovideo.jp/...`・`https://x.com/...`。ライブ・「https://」の無いURLは`https://youtu.be/<id>`にする（重複は除く）。許可されていないメディア・URLでないもの・長すぎるものは除く |
+| URL | YouTube（`www.`・`m.`・`&t=`付き）・ニコニコ動画・Twitter・`youtube.com/live/<id>`・「https://」の無い`youtu.be/<id>`・`youtube.com/post/`・Discordのメッセージのリンク・途中で切れたURL（`.be/<id>`）・URLでない文字列・255文字を超えるURL | `https://youtu.be/<id>`・`https://nico.ms/<動画ID>`（#1374）・`https://x.com/...`。ライブ・「https://」の無いURLは`https://youtu.be/<id>`にする（重複は除く）。許可されていないメディア・URLでないもの・長すぎるものは除く |
 
 #### 27-2. `import_timeline(rows)`
 
@@ -3552,6 +3601,7 @@ YouTube Data API（`build`）はモック化する。「動画が存在しない
 | 2回目の実行 | 同じ行で2回実行 | 2回目は曲もHistoryも増えない |
 | URLの表記の違い | DBに`http://www.nicovideo.jp/watch/SM1`・`https://x.com/SubeKashi/status/1`、行に`https://nicovideo.jp/watch/sm1`・`https://x.com/subekashi/status/1` | 同じURLとして照合し、URLを追加しない |
 | ニコニコ動画のスマホ版・クエリ | DBに`https://nicovideo.jp/watch/sm1`、行に`https://sp.nicovideo.jp/watch/sm1?ref=user_video`・`https://nicovideo.jp/watch/sm1?ref=nicoiphone_other` | 同じURLとして照合し、URLを追加しない（重複した曲を作らない） |
+| ニコニコ動画のnico.msの短縮URL（#1374） | DBに`https://nico.ms/sm1`、行に`https://www.nicovideo.jp/watch/sm1`・`https://sp.nicovideo.jp/watch/sm1?ref=user_video`・`https://nico.ms/sm1` | 同じURLとして照合し、URLを追加しない |
 | YouTubeの動画IDの大文字小文字 | DBに`https://youtu.be/aaaaaaaaaaa`、行に`https://youtu.be/AAAAAAAAAAA` | 動画IDは大文字小文字を区別するため、別の曲として新規作成する |
 | ビリビリ動画のav番号・BV番号（#1246） | DBに`https://bilibili.com/video/BV1qV411J7Kq`、行に`https://www.bilibili.com/video/av417727107/`・`https://www.bilibili.com/video/BV1qV411J7Kq/?spm_id_from=...` | 同じ動画のURLとして照合し、URLを追加しない |
 | ビリビリ動画のBV番号の大文字小文字 | DBに`https://bilibili.com/video/BV1qV411J7Kq`、行に`https://bilibili.com/video/BV1QV411J7KQ` | BV番号は大文字小文字を区別するため、別の曲として新規作成する |
@@ -3642,7 +3692,9 @@ URLから、公式がiframeでの埋め込みに対応しているサービス�
 | 他のサイトのクエリのYouTube | `https://x.com/user/status/1?u=https://youtu.be/dQw4w9WgXcQ` | `None`（ホストがYouTubeではない） |
 | YouTubeのチャンネル | `https://www.youtube.com/@subekashi` | `None` |
 | ニコニコ動画 | `https://nicovideo.jp/watch/sm12345678`・`nm1`・`so1`・数字のみ・`www.`・`sp.`・クエリ付き | `https://embed.nicovideo.jp/watch/<動画ID>`（クエリは付けない）・`video` |
-| ニコニコ動画の動画以外 | `nicovideo.jp/user/…`・`/mylist/…`・`/watch/`・`/watch/sm12345abc` | `None` |
+| ニコニコ動画の短縮URL（#1374） | `https://nico.ms/sm12345678`・`nm1`・`so1`・数字のみ・`?ref=twitter`付き | `https://embed.nicovideo.jp/watch/<動画ID>`（クエリは付けない）・`video` |
+| ニコニコ動画の動画IDの後ろの余分なパス（#1374） | `https://nicovideo.jp/watch/sm1/foo` | `https://embed.nicovideo.jp/watch/sm1`・`video` |
+| ニコニコ動画の動画以外 | `nicovideo.jp/user/…`・`/mylist/…`・`/watch/`・`/watch/sm12345abc`・`https://nico.ms/`・`nico.ms/user/…`・`nico.ms/sm12345abc`・`/watch/ss…`（ショート動画）・`/shorts/ss…`・`/watch/lv…`（生放送） | `None` |
 | SoundCloudの曲 | `https://soundcloud.com/artist/track-name` | `https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Fartist%2Ftrack-name&visual=false`・`audio` |
 | SoundCloudのプレイリスト | `https://soundcloud.com/artist/sets/album-name` | 同様の`src`・`playlist` |
 | SoundCloudのクエリ・末尾のスラッシュ・モバイル | `…/track-name/?si=abc&utm_source=clipboard`・`m.soundcloud.com` | クエリ・スラッシュを除いた`https://soundcloud.com/…`を`url`に指定した`src` |

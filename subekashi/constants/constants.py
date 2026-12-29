@@ -77,7 +77,7 @@ ALLOW_MEDIAS = [
     {
         "id": "nicovideo",
         "name": "ニコニコ動画",
-        "regex": r"(^|[./])nicovideo\.jp($|[/:?#])",
+        "regex": r"(^|[./])(nicovideo\.jp|nico\.ms)($|[/:?#])",
         "icon": "<img src='/static/subekashi/image/niconico.png' alt='ニコニコ動画'></img>",
     },
     {
