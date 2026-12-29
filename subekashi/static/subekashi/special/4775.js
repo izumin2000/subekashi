@@ -79,6 +79,8 @@ async function play() {
     const signal = controller.signal;
     currentPlayController = controller;
 
+    // 埋め込みプレイヤーの高さで歌詞の位置がずれ、自動スクロールと音源が合わなくなるため消す（#1337）
+    document.getElementById("embed")?.remove();
     changeLyricsDesign();
     const BEAT_TIME = 60 * 4 / 132;
 
@@ -90,11 +92,10 @@ async function play() {
     });
 
     try {
-        await sleepWithAbort(5.5* BEAT_TIME, signal);
-        window.scrollTo(0, 0);
-        autoScroll(12);
+        // 歌詞の1行（300px）が2小節で流れる
+        scrollWithAudio(audio, 5 * BEAT_TIME, 300 / (2 * BEAT_TIME), signal);
 
-        await sleepWithAbort(19.5 * BEAT_TIME, signal);
+        await sleepWithAbort(25 * BEAT_TIME, signal);
         showToast("ok", "ーー・ ".repeat(16));
 
         await sleepWithAbort(6 * BEAT_TIME, signal);
@@ -130,11 +131,22 @@ function stop() {
     defaultActionButtonsEle.innerHTML = stringToHTML(playEle).innerHTML;
     document.getElementById("special-play-button").addEventListener("click", play);
 
-    clearInterval(timer);
     if (currentPlayController) {
         currentPlayController.abort();
         currentPlayController = null;
     }
+}
+
+// タイマーの間隔は環境によって変わるため、音源の再生位置からスクロール位置を決める
+function scrollWithAudio(audio, startSeconds, pixelsPerSecond, signal) {
+    const update = () => {
+        if (signal.aborted) return;
+        if (audio.currentTime >= startSeconds) {
+            document.documentElement.scrollTop = (audio.currentTime - startSeconds) * pixelsPerSecond;
+        }
+        requestAnimationFrame(update);
+    };
+    update();
 }
 
 // Abort対応sleep
