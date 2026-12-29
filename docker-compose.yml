@@ -11,7 +11,7 @@ services:
     volumes:
       # ソースを手元と共有し、編集を即座に開発サーバーへ反映する。
       # config/ と db.sqlite3 はイメージ内で生成した local_settings.py・DBを使うため共有しない
-      # （config/ を変更したときは docker compose up --build が必要）
+      # （config/ の変更は docker compose up --build、マイグレーションの変更は migrate が必要。READMEを参照）
       - ./subekashi:/app/subekashi
       - ./article:/app/article
       # ./subekashi で隠れるイメージ内の生成済み定数（manage.py const）を残す
