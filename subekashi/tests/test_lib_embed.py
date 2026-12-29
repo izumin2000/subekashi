@@ -66,6 +66,9 @@ class GetEmbedNicovideoTest(SimpleTestCase):
             with self.subTest(video_id=video_id):
                 self.assertEqual(get_embed(f"https://nico.ms/{video_id}")["src"], f"https://embed.nicovideo.jp/watch/{video_id}")
 
+    def test_extra_path_after_video_id_is_ignored(self):
+        self.assertEqual(get_embed("https://nicovideo.jp/watch/sm1/foo")["src"], "https://embed.nicovideo.jp/watch/sm1")
+
     def test_short_url_query_is_removed(self):
         self.assertEqual(get_embed("https://nico.ms/sm12345678?ref=twitter")["src"], "https://embed.nicovideo.jp/watch/sm12345678")
 
@@ -78,6 +81,10 @@ class GetEmbedNicovideoTest(SimpleTestCase):
             "https://nico.ms/",
             "https://nico.ms/user/12345",
             "https://nico.ms/sm12345abc",
+            # ショート動画（ss）・生放送（lv）は埋め込まない
+            "https://nicovideo.jp/watch/ss46180469",
+            "https://nicovideo.jp/shorts/ss46639481",
+            "https://nicovideo.jp/watch/lv12345",
         ]:
             with self.subTest(url=url):
                 self.assertIsNone(get_embed(url))

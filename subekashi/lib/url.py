@@ -9,7 +9,11 @@ _YOUTUBE_RE = re.compile(
     r'https?://(?:www\.|m\.)?(?:youtube\.com/(?:.*[?&]v=|shorts/|live/)|youtu\.be/)([a-zA-Z0-9_-]{11})'
 )
 
-# 検索のキーワードとして渡される「nicovideo.jp/watch/sm1」のように、「https://」の無いURLも対象にする
+# ニコニコ動画の動画のURL。動画IDは「sm」「nm」「so」か数字のみ（「ss」のショート動画・「lv」の生放送などは対象外）
+# 動画IDの形を足すときは、この正規表現と、test_lib_url.py・test_lib_embed.pyのテストを一緒に直す
+# 「nicovideo.jp/watch/sm1」「www.nicovideo.jp/watch/sm1」のように「https://」の無いURLも対象にする（検索のキーワードとして渡される）
+# 動画IDの後ろは「/」「?」「#」か末尾であればよく、「/watch/sm1/foo」のような余分なパスは無視する（以前の埋め込みの判定と同じ）
+# 大文字小文字は区別しない（ホストは区別しないのが正しい。動画IDはget_nicovideo_idで小文字に揃える）
 _NICOVIDEO_RE = re.compile(
     r'(?:https?://)?(?:(?:www\.|sp\.)?nicovideo\.jp/watch/|nico\.ms/)((?:sm|nm|so)?[0-9]+)(?:[/?#]|$)',
     re.IGNORECASE,
@@ -49,8 +53,9 @@ def format_youtube_url(url):
 
 # ニコニコ動画の動画のURLから動画IDを取り出す。動画のURLでなければNoneを返す
 # 動画IDは小文字が正しい形のため、大文字で書かれていても小文字に揃える
+# clean_urlは前後の空白を取り除かず、取り除いてから呼ばない経路（/api/songlink/など）もあるため、前後の空白は無視する
 def get_nicovideo_id(url):
-    match = _NICOVIDEO_RE.match(url)
+    match = _NICOVIDEO_RE.match(url.strip())
     return match.group(1).lower() if match else None
 
 

@@ -179,6 +179,7 @@ class SongAPIListTest(TestCase):
         for url in [
             "nico.ms/sm33837379",
             "nicovideo.jp/watch/sm33837379",
+            "www.nicovideo.jp/watch/sm33837379",
             "https://www.nicovideo.jp/watch/sm33837379?ref=twitter",
             "https://sp.nicovideo.jp/watch/sm33837379",
         ]:
@@ -401,6 +402,9 @@ class SongLinkAPITest(TestCase):
             "https://www.nicovideo.jp/watch/sm33837379",
             "http://sp.nicovideo.jp/watch/sm33837379?ref=user_video",
             "https://nicovideo.jp/watch/sm33837379/",
+            "www.nicovideo.jp/watch/sm33837379",
+            # /api/songlink/は前後の空白を取り除かずにclean_urlへ渡す
+            " https://www.nicovideo.jp/watch/sm33837379 ",
         ]:
             with self.subTest(url=url):
                 self.assertEqual(self._get_link_ids(url), [link.id])
