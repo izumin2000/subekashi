@@ -149,6 +149,24 @@ python manage.py runserver
 [http://subekashi.localhost:8000/](http://subekashi.localhost:8000/) にアクセスとアプリの画面が表示されます。  
 エラーが発生した場合はissueで報告してください。  
   
+## Dockerで起動する
+
+Pythonの環境を用意せずに、Dockerだけで起動できます。Docker Composeが使えることが前提です。
+
+```bash
+docker compose up --build
+```
+
+[http://subekashi.localhost:8000/](http://subekashi.localhost:8000/) にアクセスするとアプリの画面が表示されます。  
+`subekashi/`と`article/`はコンテナと共有しているため、これらの編集は再ビルドなしで反映されます（Pythonのファイルは自動でリロードされます）。  
+  
+`config/local_settings.py`とDB（`db.sqlite3`）は、ビルド時にイメージの中で生成したものを使います。手元のものは使われません。そのため、次の場合は操作が必要です。
+
+- `config/`を変更したとき: `docker compose up --build`で再ビルドする。コンテナが作り直されるため、コンテナ内のDBの変更は消える
+- ビルドしたあとにマイグレーションが変わったとき（`git pull`やブランチの切り替えなど）: `docker compose exec subekashi python manage.py migrate`を実行する。`You have N unapplied migration(s)`と表示されたときも同じ
+- モデルを変更したとき: `docker compose exec subekashi python manage.py makemigrations`でマイグレーションを作り、`migrate`を実行する。作られたファイルは手元の`subekashi/migrations/`に保存される
+- マイグレーションの少ないブランチに戻ったときや、`already exists`のようなエラーでDBが食い違ったとき: `docker compose down -v`のあと、`docker compose up --build`でDBを作り直す。コンテナ内のDBの変更は消える
+
 ## 全て歌詞の所為です。APIについて
 全て歌詞の所為です。上で登録された情報はRESTfulなAPIで提供しています。  
 APIは全てのオリジンから利用できます（`Access-Control-Allow-Origin: *`）。Cookie等の認証情報を付けたクロスオリジンリクエストには対応していません。  
