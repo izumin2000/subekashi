@@ -79,41 +79,47 @@ async function play() {
     const signal = controller.signal;
     currentPlayController = controller;
 
+    // 埋め込みプレイヤーの高さで歌詞の位置がずれ、自動スクロールと音源が合わなくなるため消す（#1337）
+    document.getElementById("embed")?.remove();
     changeLyricsDesign();
     const BEAT_TIME = 60 * 4 / 132;
 
     const audio = new Audio(`${baseURL()}/static/subekashi/special/4775.mp3`);
-    audio.play();
+    // 曲が終わったら、残りの演出を出さずに停止する
+    audio.addEventListener('ended', stop);
+    // 停止した直後のplay()の失敗は、エラーにしない
+    const fail = () => {
+        if (signal.aborted) return;
+        stop();
+        showToast("error", "音源を再生できませんでした。");
+    };
+    audio.addEventListener('error', fail);
+    audio.play().catch(fail);
     signal.addEventListener('abort', () => {
         audio.pause();
         audio.currentTime = 0;
     });
 
     try {
-        await sleepWithAbort(5.5* BEAT_TIME, signal);
-        window.scrollTo(0, 0);
-        autoScroll(12);
+        // 歌詞の1行（300px）が2小節で流れる
+        scrollWithAudio(audio, 6, 300 / (2 * BEAT_TIME), signal);
 
-        await sleepWithAbort(19.5 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 25 * BEAT_TIME, signal);
         showToast("ok", "ーー・ ".repeat(16));
 
-        await sleepWithAbort(6 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 31 * BEAT_TIME, signal);
         showToast("info", "ーー・ ・・・ー ".repeat(4));
 
-        await sleepWithAbort(3 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 34 * BEAT_TIME, signal);
         showToast("ok", "ーー・ ".repeat(9));
 
-        await sleepWithAbort(3.5 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 37.5 * BEAT_TIME, signal);
         showToast("info", "ーー・ ・・・ー ".repeat(3));
 
-        await sleepWithAbort(19.5 * BEAT_TIME, signal);
         for (let i = 0; i < 10; i++) {
-            if (signal.aborted) break;
+            await waitUntilAudioTime(audio, (57 + 2.625 * i) * BEAT_TIME, signal);
             showToast("warning", "ーー・ ーー・ ーー・ ・・・ー ーー・ ーー・ ・・・ー");
-            await sleepWithAbort(2.625 * BEAT_TIME, signal);
         }
-        await sleepWithAbort(16 * BEAT_TIME, signal);
-        stop();
     } catch (e) {
         if (e.name !== 'AbortError') {
             console.error('play aborted with error:', e);
@@ -130,21 +136,45 @@ function stop() {
     defaultActionButtonsEle.innerHTML = stringToHTML(playEle).innerHTML;
     document.getElementById("special-play-button").addEventListener("click", play);
 
-    clearInterval(timer);
     if (currentPlayController) {
         currentPlayController.abort();
         currentPlayController = null;
     }
 }
 
-// Abort対応sleep
-function sleepWithAbort(seconds, signal) {
+// タイマーの間隔は環境によって変わるため、音源の再生位置からスクロール位置を決める
+function scrollWithAudio(audio, startSeconds, pixelsPerSecond, signal) {
+    const update = () => {
+        if (signal.aborted || audio.ended) return;
+        if (audio.currentTime >= startSeconds) {
+            document.documentElement.scrollTop = (audio.currentTime - startSeconds) * pixelsPerSecond;
+        }
+        requestAnimationFrame(update);
+    };
+    update();
+}
+
+// 音源の再生位置が指定の秒数になるまで待つ（Abort対応）
+function waitUntilAudioTime(audio, seconds, signal) {
     return new Promise((resolve, reject) => {
-        const timeout = setTimeout(resolve, seconds * 1000);
-        signal.addEventListener('abort', () => {
+        let timeout;
+        const onAbort = () => {
             clearTimeout(timeout);
             reject(new DOMException('Aborted', 'AbortError'));
-        });
+        };
+        const check = () => {
+            const remaining = seconds - audio.currentTime;
+            if (remaining <= 0) {
+                signal.removeEventListener('abort', onAbort);
+                resolve();
+                return;
+            }
+            // バッファリングで再生が止まることがあるため、間隔を区切って確認し直す
+            timeout = setTimeout(check, Math.min(remaining, 0.1) * 1000);
+        };
+        if (signal.aborted) return onAbort();
+        signal.addEventListener('abort', onAbort, { once: true });
+        check();
     });
 }
 
