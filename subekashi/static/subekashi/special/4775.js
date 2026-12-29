@@ -93,27 +93,26 @@ async function play() {
 
     try {
         // 歌詞の1行（300px）が2小節で流れる
-        scrollWithAudio(audio, 5 * BEAT_TIME, 300 / (2 * BEAT_TIME), signal);
+        scrollWithAudio(audio, 6, 300 / (2 * BEAT_TIME), signal);
 
-        await sleepWithAbort(25 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 25 * BEAT_TIME, signal);
         showToast("ok", "ーー・ ".repeat(16));
 
-        await sleepWithAbort(6 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 31 * BEAT_TIME, signal);
         showToast("info", "ーー・ ・・・ー ".repeat(4));
 
-        await sleepWithAbort(3 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 34 * BEAT_TIME, signal);
         showToast("ok", "ーー・ ".repeat(9));
 
-        await sleepWithAbort(3.5 * BEAT_TIME, signal);
+        await waitUntilAudioTime(audio, 37.5 * BEAT_TIME, signal);
         showToast("info", "ーー・ ・・・ー ".repeat(3));
 
-        await sleepWithAbort(19.5 * BEAT_TIME, signal);
         for (let i = 0; i < 10; i++) {
-            if (signal.aborted) break;
+            await waitUntilAudioTime(audio, (57 + 2.625 * i) * BEAT_TIME, signal);
             showToast("warning", "ーー・ ーー・ ーー・ ・・・ー ーー・ ーー・ ・・・ー");
-            await sleepWithAbort(2.625 * BEAT_TIME, signal);
         }
-        await sleepWithAbort(16 * BEAT_TIME, signal);
+        // 曲の終了まで待つ
+        await waitUntilAudioTime(audio, Infinity, signal);
         stop();
     } catch (e) {
         if (e.name !== 'AbortError') {
@@ -140,7 +139,7 @@ function stop() {
 // タイマーの間隔は環境によって変わるため、音源の再生位置からスクロール位置を決める
 function scrollWithAudio(audio, startSeconds, pixelsPerSecond, signal) {
     const update = () => {
-        if (signal.aborted) return;
+        if (signal.aborted || audio.ended) return;
         if (audio.currentTime >= startSeconds) {
             document.documentElement.scrollTop = (audio.currentTime - startSeconds) * pixelsPerSecond;
         }
@@ -149,14 +148,27 @@ function scrollWithAudio(audio, startSeconds, pixelsPerSecond, signal) {
     update();
 }
 
-// Abort対応sleep
-function sleepWithAbort(seconds, signal) {
+// 音源の再生位置が指定の秒数になるか、曲が終わるまで待つ（Abort対応）
+function waitUntilAudioTime(audio, seconds, signal) {
     return new Promise((resolve, reject) => {
-        const timeout = setTimeout(resolve, seconds * 1000);
-        signal.addEventListener('abort', () => {
+        let timeout;
+        const onAbort = () => {
             clearTimeout(timeout);
             reject(new DOMException('Aborted', 'AbortError'));
-        });
+        };
+        const check = () => {
+            const remaining = seconds - audio.currentTime;
+            if (remaining <= 0 || audio.ended) {
+                signal.removeEventListener('abort', onAbort);
+                resolve();
+                return;
+            }
+            // バッファリングで再生が止まることがあるため、間隔を区切って確認し直す
+            timeout = setTimeout(check, Math.min(remaining, 0.1) * 1000);
+        };
+        if (signal.aborted) return onAbort();
+        signal.addEventListener('abort', onAbort, { once: true });
+        check();
     });
 }
 
