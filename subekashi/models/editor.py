@@ -2,7 +2,7 @@ from django.db import models
 from .base import GetOrNoneMixin
 
 
-# SongやAuthorを編集したユーザーのIPアドレスの情報
+# SongやAuthorを編集したり、お問い合わせを送ったユーザーのIPアドレスの情報
 # 画面上では"全て{song_id}の所為です。"と表示される
 # is_bannedがTrueの編集者は、ページの読み取り（GET・HEAD・OPTIONS）以外のリクエストができない（BannedEditorMiddleware、#1281）
 class Editor(GetOrNoneMixin, models.Model):

@@ -3159,6 +3159,62 @@ class SongAdminTest(TestCase):
 
 
 @override_settings(STORAGES=STATIC_STORAGE)
+class ContactAdminTest(TestCase):
+    """管理サイトのお問い合わせの一覧・変更画面のテスト（#1342）
+
+    お問い合わせを送った編集者の変更画面を開いて、is_bannedでBANできるようにする
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.client.force_login(User.objects.create_superuser("admin", password="password"))
+        self.editor = Editor.objects.create(ip="203.0.113.20")
+        self.banned_editor = Editor.objects.create(ip="203.0.113.21", is_banned=True)
+        self.contact = Contact.create_contact("編集者のいるお問い合わせ", self.editor)
+        self.banned_contact = Contact.create_contact("BANされた編集者のお問い合わせ", self.banned_editor)
+        self.old_contact = Contact.create_contact("編集者のいないお問い合わせ")
+
+    def test_changelist_shows_editor_and_ban_status(self):
+        response = self.client.get(reverse("admin:subekashi_contact_changelist"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "編集者のいるお問い合わせ")
+        self.assertContains(response, f"全て{self.editor.id}の所為です。")
+        self.assertContains(response, f"全て{self.banned_editor.id}の所為です。")
+        # BAN列は、BANされた編集者が○、されていない編集者が×、編集者がいない問い合わせが不明のアイコン
+        for icon, alt in [("yes", "True"), ("no", "False"), ("unknown", "None")]:
+            self.assertContains(
+                response, f'<td class="field-editor_is_banned"><img src="/static/admin/img/icon-{icon}.svg" alt="{alt}"></td>', count=1,
+            )
+
+    def test_changelist_can_filter_banned_editors(self):
+        response = self.client.get(reverse("admin:subekashi_contact_changelist"), {"editor__is_banned__exact": "1"})
+        self.assertContains(response, "BANされた編集者のお問い合わせ")
+        self.assertNotContains(response, "編集者のいるお問い合わせ")
+        self.assertNotContains(response, "編集者のいないお問い合わせ")
+
+    def test_change_page_links_to_editor_change_page(self):
+        response = self.client.get(reverse("admin:subekashi_contact_change", args=[self.contact.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'<a href="{reverse("admin:subekashi_editor_change", args=[self.editor.id])}">')
+
+    def test_change_page_of_contact_without_editor(self):
+        response = self.client.get(reverse("admin:subekashi_contact_change", args=[self.old_contact.id]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, reverse("admin:subekashi_editor_change", args=[self.editor.id]))
+
+    def test_answering_keeps_editor(self):
+        # 回答を保存しても、編集者の紐づけは変わらない
+        response = self.client.post(
+            reverse("admin:subekashi_contact_change", args=[self.contact.id]),
+            {"detail": self.contact.detail, "post_time": "2026-10-01", "answer": "回答しました"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.answer, "回答しました")
+        self.assertEqual(self.contact.editor, self.editor)
+
+
+@override_settings(STORAGES=STATIC_STORAGE)
 class EditorViewTest(TestCase):
     """EditorView (/editor/<id>/) のテスト"""
 
@@ -6364,6 +6420,76 @@ class ContactViewTest(TestCase):
             {"category": "不具合の報告"},
         )
         self.assertEqual(Contact.objects.count(), count_before)
+
+    def test_post_creates_editor_of_ip_and_links_contact(self):
+        # お問い合わせだけを送る荒らしもBANできるよう、送信した編集者を作って紐づける（#1342）
+        self.assertFalse(Editor.objects.exists())
+        self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "不具合の報告", "detail": "編集者を紐づける問い合わせ"},
+            REMOTE_ADDR="203.0.113.7",
+        )
+        editor = Editor.get_by_ip(encrypt("203.0.113.7"))
+        self.assertIsNotNone(editor)
+        self.assertFalse(editor.is_banned)
+        self.assertEqual(Contact.objects.get(detail="編集者を紐づける問い合わせ").editor, editor)
+
+    def test_post_reuses_existing_editor(self):
+        # 曲を編集したことのある編集者のIPなら、同じEditorに紐づける
+        editor = Editor.objects.create(ip=encrypt("203.0.113.8"))
+        for detail in ["1通目の問い合わせ", "2通目の問い合わせ"]:
+            self.client.post(
+                reverse("subekashi:contact"),
+                {"category": "不具合の報告", "detail": detail},
+                REMOTE_ADDR="203.0.113.8",
+            )
+        self.assertEqual(Editor.objects.count(), 1)
+        self.assertEqual(Contact.objects.filter(editor=editor).count(), 2)
+
+    def test_post_from_other_ip_links_other_editor(self):
+        for ip in ["203.0.113.9", "203.0.113.10"]:
+            self.client.post(
+                reverse("subekashi:contact"),
+                {"category": "不具合の報告", "detail": f"{ip}の問い合わせ"},
+                REMOTE_ADDR=ip,
+            )
+        self.assertEqual(Editor.objects.count(), 2)
+        self.assertNotEqual(
+            Contact.objects.get(detail="203.0.113.9の問い合わせ").editor,
+            Contact.objects.get(detail="203.0.113.10の問い合わせ").editor,
+        )
+
+    def test_post_invalid_form_does_not_create_editor(self):
+        self.client.post(reverse("subekashi:contact"), {"category": "不具合の報告"}, REMOTE_ADDR="203.0.113.11")
+        self.assertFalse(Editor.objects.exists())
+
+    @patch("subekashi.views.contact.send_discord", return_value=False)
+    def test_post_discord_failure_still_links_editor(self, mock_send_discord):
+        # Contactは保存済みなので、Discordへの送信に失敗しても編集者を紐づけたままにする
+        self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "不具合の報告", "detail": "Discord送信失敗でも紐づく"},
+            REMOTE_ADDR="203.0.113.12",
+        )
+        self.assertEqual(
+            Contact.objects.get(detail="Discord送信失敗でも紐づく").editor,
+            Editor.get_by_ip(encrypt("203.0.113.12")),
+        )
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_discord_message_has_admin_urls_of_contact_and_editor(self, mock_send_discord):
+        # BANするとき、通知から編集者の変更画面を開けるようにする（#1342）
+        self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "提案", "detail": "通知のURLの確認"},
+            REMOTE_ADDR="203.0.113.13",
+        )
+        contact = Contact.objects.get(detail="通知のURLの確認")
+        text = mock_send_discord.call_args.args[1]
+        self.assertIn("通知のURLの確認", text)
+        self.assertIn(f"{settings.ROOT_URL}{reverse('admin:subekashi_contact_change', args=[contact.id])}", text)
+        self.assertIn(f"{settings.ROOT_URL}{reverse('admin:subekashi_editor_change', args=[contact.editor.id])}", text)
+        self.assertIn(encrypt("203.0.113.13"), text)
 
 
 @override_settings(STORAGES=STATIC_STORAGE)

@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from .models import *
 
 
@@ -14,10 +16,25 @@ class SongAdmin(admin.ModelAdmin):
 admin.site.register(Song, SongAdmin)
 
 
-class ContentAdmin(admin.ModelAdmin):
-    pass
-    
-admin.site.register(Contact, ContentAdmin)
+class ContactAdmin(admin.ModelAdmin):
+    list_display = ('id', '__str__', 'post_time', 'editor', 'editor_is_banned')
+    list_filter = ('editor__is_banned',)
+    list_select_related = ('editor',)
+    # 荒らしの問い合わせから、送信した編集者の変更画面を開いてis_bannedにできるようにする（#1342）
+    fields = ('detail', 'post_time', 'answer', 'editor_link')
+    readonly_fields = ('editor_link',)
+
+    @admin.display(description='BAN', boolean=True, ordering='editor__is_banned')
+    def editor_is_banned(self, obj):
+        return None if obj.editor is None else obj.editor.is_banned
+
+    @admin.display(description='編集者')
+    def editor_link(self, obj):
+        if obj.editor_id is None:
+            return '-'
+        return format_html('<a href="{}">{}</a>', reverse('admin:subekashi_editor_change', args=[obj.editor_id]), obj.editor)
+
+admin.site.register(Contact, ContactAdmin)
 
 
 class EditorAdmin(admin.ModelAdmin):
