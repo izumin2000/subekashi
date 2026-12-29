@@ -1350,6 +1350,38 @@ MIDIキーボードは`navigator.requestMIDIAccess`をモックし（`onmidimess
 
 ---
 
+### 33. お問い合わせを送った編集者のBANフロー（#1342）
+
+**テストファイル**: `tests/test_middleware.py`（`ContactBanFlowTest`）、`tests/test_views.py`（`ContactViewTest`・`ContactAdminTest`。単体テスト計画書7-6・7-6-1）
+
+お問い合わせだけを送る荒らしには、曲の編集で作られる`Editor`が無く、管理サイトで`is_banned`にできなかった。お問い合わせの送信時にIPの`Editor`を作って`Contact.editor`に紐づけ、管理サイトのお問い合わせ（とDiscordの通知）から`Editor`の変更画面を開いてBANする。BANしたあとの送信は`BannedEditorMiddleware`（27）が止める。`send_discord`の`requests.post`はモックする。
+
+#### 33-1. お問い合わせの送信から、BANして次の送信が止まるまで
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | `Editor`が1件も無い。荒らし（`203.0.113.50`）・管理者（スーパーユーザー、`203.0.113.51`）・別の人（`203.0.113.52`）のクライアント |
+| 操作1 | 荒らしが`POST /contact/`（`category=提案`、`detail=荒らしのお問い合わせ`） |
+| 検証1 | HTTP 302で`/contact/?toast=ok`へ。`Contact`が1件でき、`Contact.editor`は荒らしのIP（`encrypt`した値）の`Editor`（`is_banned=False`）。`Editor`は1件だけできる |
+| 操作2 | 管理者が管理サイトのお問い合わせの変更画面を開き、そこにある編集者のリンクの先（編集者の変更画面）で`is_banned`にチェックを入れて保存する |
+| 検証2 | 変更画面に編集者の変更画面へのリンクがある。保存はHTTP 302 |
+| 操作3 | 荒らしが`Referer`付きで、もう一度`POST /contact/`（`detail=BAN後のお問い合わせ`） |
+| 検証3 | HTTP 303で`/contact/?toast=banned`へ。`Contact`・`Editor`は増えず、Discordに送信されない |
+| 操作4 | 別の人が`POST /contact/` |
+| 検証4 | HTTP 302で`/contact/?toast=ok`。`Contact`が作られる（BANは荒らしの`Editor`だけに掛かる） |
+| 操作5 | BANされた荒らしが`GET /contact/` |
+| 検証5 | HTTP 200（ページの読み取りはBANされても続けられる） |
+
+#### 33-2. 公開APIから送信者を辿れない
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | `Editor`が紐づいた、回答済みの`Contact` |
+| 操作 | `GET /api/contact/`・`GET /api/contact/<id>/` |
+| 検証 | `id`・`detail`・`post_time`・`answer`のみを返し、`editor`を含まない（単体テスト計画書8-8のお問い合わせのAPI） |
+
+---
+
 ## テスト実装の方針
 
 ### ディレクトリ構成（案）

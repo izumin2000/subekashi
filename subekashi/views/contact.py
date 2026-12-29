@@ -5,7 +5,7 @@ from config.settings import ROOT_URL
 from subekashi.forms import ContactForm
 from subekashi.lib.discord import send_discord
 from subekashi.lib.ip import get_ip
-from subekashi.models import Contact
+from subekashi.models import Contact, Editor
 from config.local_settings import CONTACT_DISCORD_URL
 
 
@@ -34,13 +34,16 @@ class ContactView(View):
         category = form.cleaned_data['category']
         detail = form.cleaned_data['detail']
         
-        contact = Contact.create_contact(detail)
+        ip = get_ip(request)
+        editor = Editor.get_or_create_from_ip(ip)
+        contact = Contact.create_contact(detail, editor)
 
         content = f"\
             種類：{category}\n\
             詳細：{detail}\n\
-            IP：{get_ip(request)}\n\
-            {ROOT_URL}/admin/subekashi/contact/{contact.id}\n\
+            IP：{ip}\n\
+            {ROOT_URL}{reverse('admin:subekashi_contact_change', args=[contact.id])}\n\
+            編集者（BANはこちら）：{ROOT_URL}{reverse('admin:subekashi_editor_change', args=[editor.id])}\n\
         "
         is_ok = send_discord(CONTACT_DISCORD_URL, content)
 

@@ -676,3 +676,69 @@ class BannedEditorMiddlewareCsrfTest(TestCase):
         response = self.normal_client.post(self.song_new_url, {**self.SONG_DATA, "csrfmiddlewaretoken": token})
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Song.objects.filter(title="CSRF曲").exists())
+
+
+@override_settings(STORAGES=STATIC_STORAGE)
+class ContactBanFlowTest(TestCase):
+    """お問い合わせを送った編集者を、管理サイトのお問い合わせからBANする流れ（#1342）
+
+    お問い合わせだけを送る荒らしには、曲の編集で作られるEditorが無い。
+    お問い合わせの送信時にEditorを作って紐づけ、BANしたあとの送信をBannedEditorMiddlewareが止める。
+    """
+
+    SPAMMER_IP = "203.0.113.50"
+    CONTACT_DATA = {"category": "提案", "detail": "荒らしのお問い合わせ"}
+
+    def setUp(self):
+        self.spammer = Client(REMOTE_ADDR=self.SPAMMER_IP)
+        self.admin = Client(REMOTE_ADDR="203.0.113.51")
+        self.admin.force_login(User.objects.create_superuser("contactadmin", password="contactadmin-password"))
+        self.contact_url = reverse("subekashi:contact")
+
+        patcher = patch("subekashi.lib.discord.requests.post")
+        self.mock_discord_post = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def ban_spammer_from_contact_admin(self, contact):
+        response = self.admin.get(reverse("admin:subekashi_contact_change", args=[contact.id]))
+        editor_url = reverse("admin:subekashi_editor_change", args=[contact.editor.id])
+        self.assertContains(response, f'<a href="{editor_url}">')
+        response = self.admin.post(editor_url, {"ip": contact.editor.ip, "is_open": "on", "is_banned": "on"})
+        self.assertEqual(response.status_code, 302)
+
+    def test_spammer_without_editing_can_be_banned_from_contact(self):
+        self.assertFalse(Editor.objects.exists())
+        response = self.spammer.post(self.contact_url, self.CONTACT_DATA)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], f"{self.contact_url}?toast=ok")
+        contact = Contact.objects.get(detail="荒らしのお問い合わせ")
+        self.assertEqual(contact.editor.ip, encrypt(self.SPAMMER_IP))
+        self.assertFalse(contact.editor.is_banned)
+
+        self.ban_spammer_from_contact_admin(contact)
+
+        self.mock_discord_post.reset_mock()
+        response = self.spammer.post(
+            self.contact_url, {**self.CONTACT_DATA, "detail": "BAN後のお問い合わせ"},
+            HTTP_REFERER=f"http://testserver{self.contact_url}",
+        )
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response["Location"], f"{self.contact_url}?toast=banned")
+        self.assertEqual(Contact.objects.count(), 1)
+        self.assertEqual(Editor.objects.count(), 1)
+        self.mock_discord_post.assert_not_called()
+
+    def test_ban_from_contact_does_not_block_other_editors(self):
+        self.spammer.post(self.contact_url, self.CONTACT_DATA)
+        self.ban_spammer_from_contact_admin(Contact.objects.get(detail="荒らしのお問い合わせ"))
+
+        other = Client(REMOTE_ADDR="203.0.113.52")
+        response = other.post(self.contact_url, {**self.CONTACT_DATA, "detail": "別の人のお問い合わせ"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], f"{self.contact_url}?toast=ok")
+        self.assertTrue(Contact.objects.filter(detail="別の人のお問い合わせ").exists())
+
+    def test_banned_editor_can_still_read_contact_page(self):
+        self.spammer.post(self.contact_url, self.CONTACT_DATA)
+        self.ban_spammer_from_contact_admin(Contact.objects.get(detail="荒らしのお問い合わせ"))
+        self.assertEqual(self.spammer.get(self.contact_url).status_code, 200)

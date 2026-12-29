@@ -1052,12 +1052,30 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: 送信後に再読み込み（#1356） | 正常なPOSTのリダイレクト先を続けて2回GET | `Contact`が1件のまま増えない |
 | POST: Discordへの送信に失敗（#1356） | `send_discord`が`False`を返す | HTTP 302で`/contact/?toast=error`へリダイレクトする。`Contact`は保存済みで、リダイレクト先を再読み込みしても増えない |
 | POST: 不正な入力 | `detail` 未入力 | HTTP 200、`context["result"]` にエラーメッセージ。`Contact`は作られない |
+| POST: 編集者を作って紐づける（#1342） | `Editor`が1件も無い状態で、`REMOTE_ADDR`が`203.0.113.7`の正常なPOST | `encrypt("203.0.113.7")`の`Editor`が作られ（`is_banned=False`）、その`Contact.editor`になる。お問い合わせだけを送る荒らしにも`Editor`ができるため、管理サイトからBANできる |
+| POST: 既存の編集者に紐づける（#1342） | 同じIPの`Editor`がある状態で2回POST | `Editor`は1件のまま増えず、2件の`Contact`が同じ`Editor`に紐づく |
+| POST: IPが違えば別の編集者（#1342） | 別のIPで1回ずつPOST | `Editor`が2件でき、それぞれの`Contact`が別の`Editor`に紐づく |
+| POST: 不正な入力では編集者を作らない（#1342） | `detail` 未入力 | `Editor`は作られない |
+| POST: Discordへの送信に失敗しても紐づく（#1342） | `send_discord`が`False`を返す | `Contact`は保存済みで、`Contact.editor`は紐づいたまま |
+| POST: Discordの通知に管理サイトのURL（#1342） | `send_discord`をモックして正常なPOST | 通知に、種類・詳細・暗号化したIP・`Contact`の変更画面のURL・`Editor`の変更画面のURL（BANする画面）が含まれる |
 | `?toast=ok`で開く（#1356） | GET `/contact/?toast=ok` | 「お問い合わせを送信しました。」のトーストが出て、「内部エラーが発生しました。」は含まれない |
 | `?toast=error`で開く（#1356） | GET `/contact/?toast=error` | 「内部エラーが発生しました。」のトーストが出て、「お問い合わせを送信しました。」は含まれない |
 | トーストのクエリが無い（#1356） | GET `/contact/` | どちらのトーストも含まれない |
 | トーストのクエリをURLから消す（#1356） | GET `/contact/?toast=ok` | `deleteToastUrlQuery()`を呼ぶ（トースト表示後の再読み込みで、トーストが再度出ない） |
 | クエリで入力した状態で開く | `?category=提案&detail=...`（曲の編集画面のリンク等） | 種類の「提案」が選択され、詳細に`detail`の値が入る |
 | 種類に「削除の取り消し」が無い（#1264） | GETリクエスト | 「削除の取り消し」が含まれない（削除の取り消しは曲のページのボタンで行う） |
+
+#### 7-6-1. 管理サイトのお問い合わせ（`ContactAdmin`）（#1342）
+
+荒らしの問い合わせから、送信した編集者（`Contact.editor`）の変更画面を開いて`is_banned`にできるようにする（テストクラス: `ContactAdminTest`）
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| 一覧に編集者とBANを表示 | BANされていない編集者・BANされた編集者・編集者のいない問い合わせ | HTTP 200。編集者の表示（`全て<id>の所為です。`）と、BAN列（BANされた編集者は○、されていない編集者は×、編集者のいない問い合わせは不明のアイコン）を表示する |
+| BANされた編集者で絞り込む | `?editor__is_banned__exact=1` | BANされた編集者の問い合わせだけが表示される |
+| 変更画面から編集者の変更画面へ | 編集者のいる問い合わせの変更画面 | HTTP 200。編集者の変更画面（`admin:subekashi_editor_change`）へのリンクがある |
+| 編集者のいない問い合わせの変更画面 | `editor=None`（紐づけ以前の問い合わせ） | HTTP 200。編集者の変更画面へのリンクは無い |
+| 回答しても紐づけは変わらない | `answer`をPOST | HTTP 302。`answer`が保存され、`editor`はそのまま（`editor`は変更画面で読み取り専用） |
 
 #### 7-7. `SongDeleteView` (`/songs/<id>/delete/`)
 
@@ -1920,6 +1938,7 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | 範囲外のidで絞り込み | `?song=`30桁の数字・30桁の負の数 | HTTP 400（`song`のエラー。SQLiteで扱えない大きさの整数でクエリを実行すると`OverflowError`で500になるため） |
 | 編集者を履歴ごとに取得しない | 編集者の違う履歴6件の一覧 | `FROM subekashi_editor`のクエリが実行されない（`select_related`） |
 | 問い合わせ | 回答済み・未回答の問い合わせ | 一覧は回答済みのみ（`id`・`detail`・`post_time`・`answer`）。未回答の個別取得はHTTP 404 |
+| 問い合わせの編集者を返さない（#1342） | `editor`が紐づいた回答済みの問い合わせ | 一覧・個別取得とも`id`・`detail`・`post_time`・`answer`のみで、`editor`を含まない（誰でも読める公開APIから、問い合わせを送った編集者を辿れないようにする） |
 | 模倣単語 | 個別取得 | `id`・`word`・`hinshi`・`katsuyou`・`candidate` |
 | 模倣単語の絞り込み | `?word=`・`?hinshi=`・`?hinshi=&katsuyou=` | 完全一致で絞り込む |
 | 模倣単語候補のAPI | `/api/word/candidates/`・`/api/word/abc/` | `word-candidates`のまま（個別取得のidは数字に限る）。`/api/word/abc/`はHTTP 404 |
@@ -2325,6 +2344,9 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | テストケース | 操作 | 期待結果 |
 | --- | --- | --- |
 | `create_contact(detail)` | `Contact.create_contact("内容")` | レコードが作成され `post_time` が今日の日付になる |
+| `editor`のデフォルト値（#1342） | `Contact.create_contact("内容")` | `editor`は`None`（紐づけ以前の問い合わせはIPを保存していない） |
+| `create_contact(detail, editor)`（#1342） | `Contact.create_contact("内容", editor)` | `contact.editor`が`editor`になり、`editor.contacts`から取得できる |
+| 編集者を削除しても問い合わせは残る（#1342） | 紐づいた`Editor`を`delete()` | `Contact`は残り、`editor`は`None`（`SET_NULL`。回答済みの問い合わせは公開されるため、`CASCADE`にしない） |
 | `get_answered()` | `answer` が空(`None`)のレコード | 結果に含まれない |
 | `get_answered()` | `answer` が設定されたレコード | 結果に含まれる、`-id` 順 |
 
@@ -2409,7 +2431,7 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 
 #### 11-11. `Editor` モデル（#1281）
 
-曲や作者を編集したユーザーのIP（`encrypt`した値）の情報。`is_banned`（デフォルト`False`）が`True`の編集者は、ページの読み取り（GET・HEAD・OPTIONS）以外のリクエストができない（9-4）。以前の`ban.py`の`BAN_LIST`（IPそのもの）の代わりで、管理サイトの編集者の一覧から変更できる。
+曲や作者を編集したり、お問い合わせを送ったユーザー（#1342）のIP（`encrypt`した値）の情報。`is_banned`（デフォルト`False`）が`True`の編集者は、ページの読み取り（GET・HEAD・OPTIONS）以外のリクエストができない（9-4）。以前の`ban.py`の`BAN_LIST`（IPそのもの）の代わりで、管理サイトの編集者の一覧から変更できる。
 
 | テストケース | 操作 | 期待結果 |
 | --- | --- | --- |

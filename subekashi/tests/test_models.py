@@ -742,6 +742,27 @@ class ContactModelTest(TestCase):
         contact = Contact.create_contact("テスト問い合わせ内容")
         self.assertFalse(contact.answer)
 
+    def test_create_contact_editor_defaults_to_none(self):
+        # 編集者を紐づける以前の問い合わせは、IPを保存していないためNone（#1342）
+        contact = Contact.create_contact("テスト問い合わせ内容")
+        self.assertIsNone(contact.editor)
+
+    def test_create_contact_links_editor(self):
+        editor = Editor.objects.create(ip="contact-editor")
+        contact = Contact.create_contact("テスト問い合わせ内容", editor)
+        contact.refresh_from_db()
+        self.assertEqual(contact.editor, editor)
+        self.assertEqual(list(editor.contacts.all()), [contact])
+
+    def test_deleting_editor_keeps_contact(self):
+        # 回答済みの問い合わせは公開されるため、編集者を消しても問い合わせは残す
+        editor = Editor.objects.create(ip="contact-editor-deleted")
+        contact = Contact.create_contact("編集者を消しても残る問い合わせ", editor)
+        editor.delete()
+        contact.refresh_from_db()
+        self.assertIsNone(contact.editor)
+        self.assertEqual(contact.detail, "編集者を消しても残る問い合わせ")
+
     def test_get_answered_excludes_unanswered(self):
         Contact.objects.create(detail="未回答", post_time=timezone.localdate())
         result = Contact.get_answered()
