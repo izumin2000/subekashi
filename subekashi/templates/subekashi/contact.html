@@ -45,10 +45,14 @@
 {% block js %}
 <script defer src="{% static 'subekashi/js/contact.js' %}"></script>
 <script defer nonce="{{ csp_nonce }}">
-    {% if result == "ok" %}
+    {% if request.GET.toast == "ok" %}
         showToast("ok", "お問い合わせを送信しました。");
+    {% elif request.GET.toast == "error" %}
+        showToast("error", "内部エラーが発生しました。");
     {% elif result != None %}
         showToast("error", "{{ result }}");
     {% endif %}
+
+    deleteToastUrlQuery()
 </script>
 {% endblock %}

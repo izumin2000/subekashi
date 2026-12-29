@@ -1,4 +1,5 @@
-from django.shortcuts import render
+from django.shortcuts import render, redirect
+from django.urls import reverse
 from django.views import View
 from config.settings import ROOT_URL
 from subekashi.forms import ContactForm
@@ -42,10 +43,7 @@ class ContactView(View):
             {ROOT_URL}/admin/subekashi/contact/{contact.id}\n\
         "
         is_ok = send_discord(CONTACT_DISCORD_URL, content)
-        if not is_ok:
-            context["result"] = "内部エラーが発生しました。"
-            return render(request, 'subekashi/contact.html', context)
 
-        # okトーストを表示
-        context["result"] = "ok"
-        return render(request, 'subekashi/contact.html', context)
+        # Contactを保存した後なので、再読み込みで同じPOSTが再送されて重複しないよう、結果はリダイレクト先のトーストで伝える
+        toast = "ok" if is_ok else "error"
+        return redirect(f"{reverse('subekashi:contact')}?toast={toast}")

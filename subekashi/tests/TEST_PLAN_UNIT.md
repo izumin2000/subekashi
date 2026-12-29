@@ -1048,8 +1048,14 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
 | GETアクセス | GETリクエスト | HTTP 200 |
-| POST: 正常な入力 | `category="不具合の報告"`, `detail="..."` | HTTP 200、`context["result"] == "ok"` |
-| POST: 不正な入力 | `detail` 未入力 | HTTP 200、`context["result"]` にエラーメッセージ |
+| POST: 正常な入力（#1356） | `category="不具合の報告"`, `detail="..."` | HTTP 302で`/contact/?toast=ok`へリダイレクトする（再読み込みで同じPOSTが再送されないよう、POSTの応答をページにしない） |
+| POST: 送信後に再読み込み（#1356） | 正常なPOSTのリダイレクト先を続けて2回GET | `Contact`が1件のまま増えない |
+| POST: Discordへの送信に失敗（#1356） | `send_discord`が`False`を返す | HTTP 302で`/contact/?toast=error`へリダイレクトする。`Contact`は保存済みで、リダイレクト先を再読み込みしても増えない |
+| POST: 不正な入力 | `detail` 未入力 | HTTP 200、`context["result"]` にエラーメッセージ。`Contact`は作られない |
+| `?toast=ok`で開く（#1356） | GET `/contact/?toast=ok` | 「お問い合わせを送信しました。」のトーストが出て、「内部エラーが発生しました。」は含まれない |
+| `?toast=error`で開く（#1356） | GET `/contact/?toast=error` | 「内部エラーが発生しました。」のトーストが出て、「お問い合わせを送信しました。」は含まれない |
+| トーストのクエリが無い（#1356） | GET `/contact/` | どちらのトーストも含まれない |
+| トーストのクエリをURLから消す（#1356） | GET `/contact/?toast=ok` | `deleteToastUrlQuery()`を呼ぶ（トースト表示後の再読み込みで、トーストが再度出ない） |
 | クエリで入力した状態で開く | `?category=提案&detail=...`（曲の編集画面のリンク等） | 種類の「提案」が選択され、詳細に`detail`の値が入る |
 | 種類に「削除の取り消し」が無い（#1264） | GETリクエスト | 「削除の取り消し」が含まれない（削除の取り消しは曲のページのボタンで行う） |
 
