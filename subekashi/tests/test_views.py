@@ -6210,14 +6210,59 @@ class ContactViewTest(TestCase):
         response = self.client.get(reverse("subekashi:contact"))
         self.assertNotContains(response, "削除の取り消し")
 
-    def test_post_valid_form_returns_ok(self):
-        # SEND_DISCORD=False のため send_discord は即 True を返す
+    def test_post_valid_form_redirects_with_ok_toast(self):
+        # SEND_DISCORD=False のため send_discord は即 True を返す。再読み込みで再送されないよう、POSTの応答はリダイレクト（#1356）
         response = self.client.post(
             reverse("subekashi:contact"),
             {"category": "不具合の報告", "detail": "テスト詳細文"},
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["result"], "ok")
+        self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
+
+    def test_post_valid_form_then_reload_does_not_duplicate_contact(self):
+        # 送信後のページを再読み込みしても、Contactが増えない（#1356）
+        url = reverse("subekashi:contact")
+        response = self.client.post(url, {"category": "不具合の報告", "detail": "重複しないことの確認"})
+        self.client.get(response["Location"])
+        self.client.get(response["Location"])
+        self.assertEqual(Contact.objects.filter(detail="重複しないことの確認").count(), 1)
+
+    def test_ok_toast_query_shows_sent_toast(self):
+        response = self.client.get(reverse("subekashi:contact"), {"toast": "ok"})
+        self.assertContains(response, "お問い合わせを送信しました。")
+        self.assertNotContains(response, "内部エラーが発生しました。")
+
+    def test_error_toast_query_shows_error_toast(self):
+        response = self.client.get(reverse("subekashi:contact"), {"toast": "error"})
+        self.assertContains(response, "内部エラーが発生しました。")
+        self.assertNotContains(response, "お問い合わせを送信しました。")
+
+    def test_get_without_toast_query_shows_no_toast(self):
+        response = self.client.get(reverse("subekashi:contact"))
+        self.assertNotContains(response, "お問い合わせを送信しました。")
+        self.assertNotContains(response, "内部エラーが発生しました。")
+
+    def test_page_deletes_toast_url_query(self):
+        # トーストを出した後にURLから?toast=を消し、再読み込みでトーストが再度出ないようにする
+        response = self.client.get(reverse("subekashi:contact"), {"toast": "ok"})
+        self.assertContains(response, "deleteToastUrlQuery()")
+
+    @patch("subekashi.views.contact.send_discord", return_value=False)
+    def test_post_discord_failure_redirects_with_error_toast(self, mock_send_discord):
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "不具合の報告", "detail": "Discord送信失敗"},
+        )
+        self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=error")
+
+    @patch("subekashi.views.contact.send_discord", return_value=False)
+    def test_post_discord_failure_then_reload_does_not_duplicate_contact(self, mock_send_discord):
+        # Discordへの送信に失敗してもContactは保存済みなので、再読み込みで重複しないようリダイレクトする（#1356）
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "不具合の報告", "detail": "Discord送信失敗の重複確認"},
+        )
+        self.client.get(response["Location"])
+        self.assertEqual(Contact.objects.filter(detail="Discord送信失敗の重複確認").count(), 1)
 
     def test_post_valid_form_creates_contact_record(self):
         # 自動登録によりContactレコードが作成されること

@@ -303,7 +303,7 @@ URLの重複を許可するのは、曲を保存するPOSTのときだけにす�
 | 項目 | 内容 |
 | --- | --- |
 | 操作 | `POST /contact/` `{category="不具合の報告", detail="詳細内容"}` |
-| 検証 | HTTP 200、`context["result"] == "ok"` |
+| 検証 | HTTP 302で`/contact/?toast=ok`へリダイレクトする（#1356） |
 
 #### 4-2. 不正入力
 
@@ -327,6 +327,24 @@ URLの重複を許可するのは、曲を保存するPOSTのときだけにす�
 | --- | --- |
 | 操作 | `POST /contact/` `{category="不具合の報告"}` (`detail` 欠落) |
 | 検証 | `Contact.objects.count()` が操作前後で変化しない |
+
+#### 4-5. 送信後に再読み込みしても重複して登録されない（#1356）
+
+POSTの応答をページ本体にすると、再読み込みで同じPOSTが再送されて`Contact`が重複するため、リダイレクトしてGETで表示する。
+
+| 項目 | 内容 |
+| --- | --- |
+| 操作 | `POST /contact/` `{category="不具合の報告", detail="重複しないことの確認"}`。リダイレクト先（`/contact/?toast=ok`）を続けて2回`GET` |
+| 検証 | `Contact.objects.filter(detail="重複しないことの確認").count() == 1` |
+
+#### 4-6. Discordへの送信に失敗しても再読み込みで重複して登録されない（#1356）
+
+`Contact`は先に保存されているため、送信に失敗したときもリダイレクトする。
+
+| 項目 | 内容 |
+| --- | --- |
+| 操作 | `send_discord`が`False`を返す状態で`POST /contact/` `{category="不具合の報告", detail="Discord送信失敗の重複確認"}`。リダイレクト先（`/contact/?toast=error`）を`GET` |
+| 検証 | HTTP 302で`/contact/?toast=error`へリダイレクトする。`Contact.objects.filter(detail="Discord送信失敗の重複確認").count() == 1` |
 
 ---
 
