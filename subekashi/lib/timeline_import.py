@@ -163,7 +163,8 @@ def get_author_names(text):
 
 # DBには「www.」付き・http・大文字小文字の違うURLもあるため、比較用に揃える
 # XのユーザーIDなどは大文字小文字を区別しないため小文字にするが、YouTube・ビリビリ動画の動画IDは区別するためそのままにする
-# ニコニコ動画は、スマホ版（sp.nicovideo.jp）や「?ref=」などの付いたURLも同じ動画のURLとして揃える
+# ニコニコ動画の動画のURLは、clean_urlでスマホ版（sp.nicovideo.jp）や「?ref=」などを揃えた「nico.ms/<動画ID>」になる（#1374）
+# 動画以外のニコニコ動画のURLは、スマホ版や「?ref=」などの付いたURLも同じURLとして揃える
 def get_url_key(url):
     cleaned_url = clean_url(url)
     parsed = urlparse(cleaned_url)

@@ -735,6 +735,26 @@ class FilterByMediatypesTest(TestCase):
         qs = Song.objects.filter(filter_by_mediatypes("vimesis")).distinct()
         self.assertNotIn(spoofed_song, qs)
 
+    def test_nicovideo_matches_nicovideo_jp_and_nico_ms_links(self):
+        # #1374: nico.msの短縮URLも、nicovideo.jpのURLと同じニコニコ動画として絞り込まれる
+        songs = {}
+        for url in ["https://nicovideo.jp/watch/sm1", "https://nico.ms/sm2"]:
+            songs[url] = Song.objects.create(title=url)
+            link = SongLink.objects.create(url=url)
+            link.songs.add(songs[url])
+
+        qs = Song.objects.filter(filter_by_mediatypes("nicovideo")).distinct()
+        self.assertCountEqual(qs, songs.values())
+
+    def test_nicovideo_does_not_match_spoofed_nico_ms_domain(self):
+        spoofed_song = Song.objects.create(title="なりすましnico.ms曲")
+        for url in ["https://nico.ms.attacker.example/sm1", "https://attacker-nico.ms/sm1"]:
+            link = SongLink.objects.create(url=url)
+            link.songs.add(spoofed_song)
+
+        qs = Song.objects.filter(filter_by_mediatypes("nicovideo")).distinct()
+        self.assertNotIn(spoofed_song, qs)
+
     def test_timeline_medias_match_song_with_link(self):
         # Issue #1247: 追加したメディアの正規表現がDBのREGEXP経由でも機能することを確認する
         cases = [

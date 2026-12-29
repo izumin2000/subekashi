@@ -11,6 +11,8 @@ from subekashi.lib.url import (
     is_youtube_url,
     get_youtube_id,
     format_youtube_url,
+    get_nicovideo_id,
+    format_nicovideo_url,
     format_x_url,
     convert_av_to_bv,
     format_bilibili_url,
@@ -160,6 +162,126 @@ class FormatXUrlTest(SimpleTestCase):
     def test_fragment_is_removed(self):
         result = format_x_url("https://twitter.com/user/status/123#top")
         self.assertNotIn("#top", result)
+
+
+class GetNicovideoIdTest(SimpleTestCase):
+    """get_nicovideo_id() のテスト（#1374）"""
+
+    def test_returns_video_id_for_each_url_form(self):
+        for url in [
+            "https://nicovideo.jp/watch/sm12345678",
+            "https://www.nicovideo.jp/watch/sm12345678",
+            "http://nicovideo.jp/watch/sm12345678",
+            "https://sp.nicovideo.jp/watch/sm12345678",
+            "https://nico.ms/sm12345678",
+            "http://nico.ms/sm12345678",
+            # 検索のキーワードとして渡される、「https://」の無いURL
+            "nicovideo.jp/watch/sm12345678",
+            "nico.ms/sm12345678",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(get_nicovideo_id(url), "sm12345678")
+
+    def test_returns_video_id_with_prefix_nm_so_or_digits_only(self):
+        for video_id in ["nm1", "so1", "1234567890"]:
+            with self.subTest(video_id=video_id):
+                self.assertEqual(get_nicovideo_id(f"https://nicovideo.jp/watch/{video_id}"), video_id)
+                self.assertEqual(get_nicovideo_id(f"https://nico.ms/{video_id}"), video_id)
+
+    def test_ignores_query_fragment_and_trailing_path(self):
+        for url in [
+            "https://nicovideo.jp/watch/sm1?ref=twitter&from=30",
+            "https://nicovideo.jp/watch/sm1#comment",
+            "https://nicovideo.jp/watch/sm1/",
+            "https://nico.ms/sm1?ref=twitter",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(get_nicovideo_id(url), "sm1")
+
+    def test_video_id_is_lowercased(self):
+        self.assertEqual(get_nicovideo_id("http://www.nicovideo.jp/watch/SM1"), "sm1")
+
+    def test_non_video_url_returns_none(self):
+        for url in [
+            "https://nicovideo.jp/user/12345",
+            "https://nicovideo.jp/mylist/12345",
+            "https://nicovideo.jp/series/12345",
+            "https://nicovideo.jp/watch/",
+            "https://nicovideo.jp/watch/sm12345abc",
+            "https://live.nicovideo.jp/watch/lv12345",
+            "https://nico.ms/",
+            "https://nico.ms/user/12345",
+            "https://nico.ms/sm12345abc",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "",
+        ]:
+            with self.subTest(url=url):
+                self.assertIsNone(get_nicovideo_id(url))
+
+    def test_lookalike_host_returns_none(self):
+        for url in [
+            "https://nicovideo.jp.attacker.example/watch/sm1",
+            "https://attacker.example/nicovideo.jp/watch/sm1",
+            "https://nicoXms.example.net/sm1",
+            "https://attacker-nico.ms/sm1",
+            "https://nico.ms.attacker.example/sm1",
+        ]:
+            with self.subTest(url=url):
+                self.assertIsNone(get_nicovideo_id(url))
+
+
+class FormatNicovideoUrlTest(SimpleTestCase):
+    """format_nicovideo_url() のテスト（#1374）"""
+
+    def test_watch_url_is_shortened_to_nico_ms(self):
+        self.assertEqual(format_nicovideo_url("https://nicovideo.jp/watch/sm12345678"), "https://nico.ms/sm12345678")
+
+    def test_www_and_smartphone_and_http_are_shortened(self):
+        for url in [
+            "https://www.nicovideo.jp/watch/sm12345678",
+            "http://nicovideo.jp/watch/sm12345678",
+            "https://sp.nicovideo.jp/watch/sm12345678",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(format_nicovideo_url(url), "https://nico.ms/sm12345678")
+
+    def test_query_and_fragment_and_trailing_slash_are_removed(self):
+        for url in [
+            "https://nicovideo.jp/watch/sm12345678?ref=twitter&from=30",
+            "https://nicovideo.jp/watch/sm12345678#comment",
+            "https://nicovideo.jp/watch/sm12345678/",
+            "https://nico.ms/sm12345678?ref=twitter",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(format_nicovideo_url(url), "https://nico.ms/sm12345678")
+
+    def test_already_short_url_is_unchanged(self):
+        self.assertEqual(format_nicovideo_url("https://nico.ms/sm12345678"), "https://nico.ms/sm12345678")
+
+    def test_http_short_url_gets_https(self):
+        self.assertEqual(format_nicovideo_url("http://nico.ms/sm12345678"), "https://nico.ms/sm12345678")
+
+    def test_video_id_is_lowercased(self):
+        self.assertEqual(format_nicovideo_url("http://www.nicovideo.jp/watch/SM12345678"), "https://nico.ms/sm12345678")
+
+    def test_nm_so_and_digits_only_ids_are_shortened(self):
+        for video_id in ["nm1", "so1", "1234567890"]:
+            with self.subTest(video_id=video_id):
+                self.assertEqual(format_nicovideo_url(f"https://nicovideo.jp/watch/{video_id}"), f"https://nico.ms/{video_id}")
+
+    def test_non_video_urls_are_unchanged(self):
+        for url in [
+            "https://nicovideo.jp/user/12345",
+            "https://nicovideo.jp/mylist/12345?ref=x",
+            "https://nicovideo.jp/watch/sm12345abc",
+            "https://live.nicovideo.jp/watch/lv12345",
+            "https://nico.ms/user/12345",
+            "https://nicovideo.jp.attacker.example/watch/sm1",
+            "https://youtu.be/dQw4w9WgXcQ",
+            "",
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(format_nicovideo_url(url), url)
 
 
 class ConvertAvToBvTest(SimpleTestCase):
@@ -457,6 +579,19 @@ class CleanUrlTest(SimpleTestCase):
         result = clean_url("https://www.youtube.com/live/dQw4w9WgXcQ?si=xxxx")
         self.assertEqual(result, "https://youtu.be/dQw4w9WgXcQ")
 
+    def test_nicovideo_url_is_shortened_to_nico_ms(self):
+        # #1374: www.・スマホ版・http・クエリ・末尾の/を揃えて、nico.msの短縮URLにする
+        result = clean_url("https://www.nicovideo.jp/watch/sm12345678?ref=twitter,http://sp.nicovideo.jp/watch/sm1/,https://nico.ms/sm2")
+        self.assertEqual(result, "https://nico.ms/sm12345678,https://nico.ms/sm1,https://nico.ms/sm2")
+
+    def test_nicovideo_url_without_scheme_is_shortened_to_nico_ms(self):
+        # URLの検索（/api/song/?url=）では、「https://」の無いURLが渡される
+        self.assertEqual(clean_url("nicovideo.jp/watch/sm33837379"), "https://nico.ms/sm33837379")
+
+    def test_non_video_nicovideo_url_is_not_shortened(self):
+        result = clean_url("https://www.nicovideo.jp/user/12345,https://nicovideo.jp/mylist/12345/")
+        self.assertEqual(result, "https://nicovideo.jp/user/12345,https://nicovideo.jp/mylist/12345")
+
     def test_google_redirect_prefix_is_removed(self):
         result = clean_url("https://www.google.com/url?q=https://youtu.be/dQw4w9WgXcQ")
         self.assertNotIn("google.com", result)
@@ -515,6 +650,12 @@ class GetAllowMediaTest(SimpleTestCase):
         self.assertIsNot(result, False)
         self.assertEqual(result["id"], "nicovideo")
 
+    def test_nico_ms_url_returns_nicovideo_media(self):
+        # #1374: 短縮URLのnico.msもニコニコ動画として許可する
+        result = get_allow_media("https://nico.ms/sm12345678")
+        self.assertIsNot(result, False)
+        self.assertEqual(result["id"], "nicovideo")
+
     def test_unknown_url_returns_false(self):
         result = get_allow_media("https://unknown-domain-xyz.example.com/path")
         self.assertFalse(result)
@@ -551,6 +692,15 @@ class GetAllowMediaTest(SimpleTestCase):
     def test_nicovideo_dot_not_treated_as_wildcard(self):
         result = get_allow_media("https://nicovideoXjp.example.net/")
         self.assertFalse(result)
+
+    def test_nico_ms_dot_not_treated_as_wildcard(self):
+        result = get_allow_media("https://nicoXms.example.net/")
+        self.assertFalse(result)
+
+    def test_nico_ms_lookalike_domain_is_not_allowed(self):
+        for url in ["https://attacker-nico.ms/sm1", "https://nico.ms.attacker.example/sm1"]:
+            with self.subTest(url=url):
+                self.assertFalse(get_allow_media(url))
 
     def test_soundcloud_dot_not_treated_as_wildcard(self):
         result = get_allow_media("https://soundcloudXcom.example.net/")
@@ -631,6 +781,11 @@ class GetAllMediaTest(SimpleTestCase):
 
     def test_nicovideo_url_returns_nicovideo_media(self):
         result = get_all_media("https://nicovideo.jp/watch/sm12345678")
+        self.assertIsNot(result, False)
+        self.assertEqual(result["id"], "nicovideo")
+
+    def test_nico_ms_url_returns_nicovideo_media(self):
+        result = get_all_media("https://nico.ms/sm12345678")
         self.assertIsNot(result, False)
         self.assertEqual(result["id"], "nicovideo")
 

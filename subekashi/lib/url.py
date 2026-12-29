@@ -9,6 +9,12 @@ _YOUTUBE_RE = re.compile(
     r'https?://(?:www\.|m\.)?(?:youtube\.com/(?:.*[?&]v=|shorts/|live/)|youtu\.be/)([a-zA-Z0-9_-]{11})'
 )
 
+# 検索のキーワードとして渡される「nicovideo.jp/watch/sm1」のように、「https://」の無いURLも対象にする
+_NICOVIDEO_RE = re.compile(
+    r'(?:https?://)?(?:(?:www\.|sp\.)?nicovideo\.jp/watch/|nico\.ms/)((?:sm|nm|so)?[0-9]+)(?:[/?#]|$)',
+    re.IGNORECASE,
+)
+
 # av番号は、BV番号に変換できる2^51未満（15桁以下）のみ対象にする
 _BILIBILI_VIDEO_PATH_RE = re.compile(r'/video/(?:(BV1[0-9A-Za-z]{9})|av([1-9][0-9]{0,14}))/?')
 _BILIBILI_BV_ALPHABET = "FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf"
@@ -39,6 +45,22 @@ def format_youtube_url(url):
     if not match:
         return url
     return f"https://youtu.be/{match.group(1)}"
+
+
+# ニコニコ動画の動画のURLから動画IDを取り出す。動画のURLでなければNoneを返す
+# 動画IDは小文字が正しい形のため、大文字で書かれていても小文字に揃える
+def get_nicovideo_id(url):
+    match = _NICOVIDEO_RE.match(url)
+    return match.group(1).lower() if match else None
+
+
+# ニコニコ動画の動画のURLを「https://nico.ms/<動画ID>」に短縮する（#1374）
+# スマホ版（sp.）・「?ref=」などのクエリも消す。ユーザー・マイリスト・生放送など、動画以外のURLは変えない
+def format_nicovideo_url(url):
+    video_id = get_nicovideo_id(url)
+    if not video_id:
+        return url
+    return f"https://nico.ms/{video_id}"
 
 
 # XのURLのクエリを削除
@@ -145,6 +167,7 @@ def clean_url(urls):
     urls = urls.replace("https://www.google.com/url?q=", "")
     url_list = urls.split(",")
     url_list = list(map(format_youtube_url, url_list))
+    url_list = list(map(format_nicovideo_url, url_list))
     url_list = list(map(format_x_url, url_list))
     url_list = list(map(format_bilibili_url, url_list))
     url_list = list(map(format_soundcloud_url, url_list))

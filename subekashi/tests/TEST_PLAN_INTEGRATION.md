@@ -194,6 +194,18 @@
 | 検証: SongLink | `https://bilibili.com/video/BV1qV411J7Kq`・`https://bilibili.com/video/BV1in4y1Q7qw?p=2` で保存される（av番号はBV番号に変換し、2パート目以降の `p` のみ残す） |
 | 検証: 重複 | 別の曲に `https://bilibili.com/video/BV1qV411J7Kq` が紐付いているとき、`https://www.bilibili.com/video/av417727107/` を送ると HTTP 200、"既に登録されています" のエラーでURLは追加されない。画面のJSが重複の判定に使う `GET /api/songlink/?url=` も、av番号・`www.`・`m.`・末尾の `/`・クエリの違うURLで同じ `SongLink` を返し、`?p=2` のURLでは返さない |
 
+#### 2-11-1. ニコニコ動画のURLをnico.msの短縮URLにして保存し、同じ動画のURLを重複として扱う（#1374）
+
+| 項目 | 内容 |
+| --- | --- |
+| 操作1 | `POST /songs/<id>/edit/` `{url="https://www.nicovideo.jp/watch/sm12345678?ref=twitter,http://sp.nicovideo.jp/watch/sm1/,https://www.nicovideo.jp/user/12345", ...}` |
+| 検証1: レスポンス | `/songs/<id>?toast=edit` へリダイレクト (302) |
+| 検証1: SongLink | `https://nico.ms/sm12345678`・`https://nico.ms/sm1`・`https://nicovideo.jp/user/12345` で保存される（動画のURLだけ`nico.ms`にし、`www.`・スマホ版・http・クエリ・末尾の `/` を揃える。ユーザーのURLは短縮しない） |
+| 操作2 | 別の曲に `https://nico.ms/sm12345678` が紐付いているとき、`POST /songs/<id>/edit/` `{url="https://www.nicovideo.jp/watch/sm12345678?ref=twitter", ...}` |
+| 検証2 | HTTP 200、"既に登録されています" のエラーでURLは追加されない |
+| 検証3: 検索 | `nico.ms` で保存した動画のURLは、`GET /api/song/?url=` が `nico.ms/<動画ID>`・`nicovideo.jp/watch/<動画ID>`（`https://`・`www.`・`sp.`・クエリの有無を問わない）のどれでも返し、画面のJSが重複の判定に使う `GET /api/songlink/?url=` も同じ `SongLink` を返す |
+| 検証4: 絞り込み | `mediatypes=nicovideo` で、`nicovideo.jp` のURLの曲と `nico.ms` のURLの曲のどちらも絞り込まれる |
+
 #### 2-12. URLの重複を許可して曲を保存したとき、そのURLを元から持つ曲の編集履歴に残す（#1282、#1285）
 
 URLの重複を許可するのは、曲を保存するPOSTのときだけにする。GETで開いただけでは許可しない（#1285）。
