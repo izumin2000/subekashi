@@ -823,6 +823,91 @@ class ImportTimelineTest(TestCase):
         self.assertEqual(song.prush, prush)
         self.assertEqual(result.unchanged, 1)
 
+    def test_creates_song_without_prush_for_excluded_row(self):
+        # プ列が「︙」の行は、プレラ期間内でもプレラに参加していない曲のため、プレラを登録しない。プレラや日付も作らない（#1363）
+        result = import_timeline([make_row(premiere_rush_excluded=True, date=date(2024, 12, 31))])
+
+        song = result.created[0]
+        self.assertIsNone(song.prush_id)
+        self.assertFalse(Prush.objects.exists())
+        self.assertNotIn("プレラ", [change[0] for change in song.histories.get().changes])
+
+    def test_excluded_row_clears_prush(self):
+        # 以前に「︙」の行を直前の行のプレラとして登録した曲は、プレラを消す。プレラ自体は他の曲が使うため消さない
+        prush = Prush.objects.create(name="夏プレラ")
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"], prush=prush)
+        result = import_timeline([make_row(premiere_rush_excluded=True)])
+
+        song.refresh_from_db()
+        self.assertIsNone(song.prush_id)
+        self.assertTrue(Prush.objects.filter(pk=prush.pk).exists())
+        history = song.histories.get()
+        self.assertEqual(history.title, "曲のプレラを編集")
+        self.assertEqual(history.changes, [["種類", "編集前", "編集後"], ["プレラ", "夏プレラ", ""]])
+        self.assertEqual(len(result.updated), 1)
+
+    def test_excluded_row_without_prush_is_unchanged(self):
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"])
+        result = import_timeline([make_row(premiere_rush_excluded=True)])
+
+        song.refresh_from_db()
+        self.assertIsNone(song.prush_id)
+        self.assertFalse(song.histories.exists())
+        self.assertEqual((result.updated, result.unchanged), ([], 1))
+
+    def test_excluded_row_does_not_clear_prush_of_locked_song(self):
+        prush = Prush.objects.create(name="夏プレラ")
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa"], prush=prush, is_lock=True)
+        result = import_timeline([make_row(premiere_rush_excluded=True)])
+
+        song.refresh_from_db()
+        self.assertEqual(song.prush, prush)
+        self.assertEqual(result.lock, 1)
+
+    def test_prush_row_before_excluded_row_is_used(self):
+        # プレラの行と「︙」の行の両方に一致する曲は、プレラが毎回入れ替わらないよう最初の行（プレラの行）にする
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])
+        rows = [
+            make_row(premiere_rush="夏プレラ", urls=["https://youtu.be/aaaaaaaaaaa"]),
+            make_row(premiere_rush_excluded=True, urls=["https://youtu.be/bbbbbbbbbbb"]),
+        ]
+        import_timeline(rows)
+        import_timeline(rows)
+
+        song.refresh_from_db()
+        self.assertEqual(song.prush.name, "夏プレラ")
+        self.assertEqual(song.histories.count(), 1)
+
+    def test_excluded_row_before_prush_row_is_used(self):
+        # 「︙」の行が最初の行なら、後ろのプレラの行のプレラは付けず、毎回付けたり外したりしない
+        prush = Prush.objects.create(name="夏プレラ")
+        song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"], prush=prush)
+        rows = [
+            make_row(premiere_rush_excluded=True, urls=["https://youtu.be/aaaaaaaaaaa"]),
+            make_row(premiere_rush="夏プレラ", urls=["https://youtu.be/bbbbbbbbbbb"]),
+        ]
+        import_timeline(rows)
+        import_timeline(rows)
+
+        song.refresh_from_db()
+        self.assertIsNone(song.prush_id)
+        self.assertEqual(song.histories.count(), 1)
+
+    def test_prush_row_after_excluded_row_does_not_prush_created_song(self):
+        # 「︙」の行で新規作成した曲に、後ろの行（同じURL）のプレラを付けず、次の実行でも変わらない
+        rows = [
+            make_row(premiere_rush_excluded=True),
+            make_row(premiere_rush="夏プレラ"),
+        ]
+        result = import_timeline(rows)
+        import_timeline(rows)
+
+        song = result.created[0]
+        song.refresh_from_db()
+        self.assertIsNone(song.prush_id)
+        self.assertEqual(song.histories.count(), 1)
+        self.assertFalse(Prush.objects.exists())
+
     def test_prush_of_first_row_is_used(self):
         # 複数の行に一致する曲は、プレラが毎回入れ替わらないよう最初の行のプレラにする
         song = create_song("曲", urls=["https://youtu.be/aaaaaaaaaaa", "https://youtu.be/bbbbbbbbbbb"])
