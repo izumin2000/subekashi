@@ -9,7 +9,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.exceptions import ValidationError
-from subekashi.models import Author, AuthorAlias, Song, SongLink
+from subekashi.models import Author, AuthorAlias, Song, SongLink, SongTimeline
 from subekashi.lib.song_search import song_search, DEFAULT_SIZE
 
 
@@ -271,6 +271,49 @@ class SongSearchIsCollabFilterTest(TestCase):
     def test_is_collab_with_author_filter_does_not_duplicate(self):
         """作者のフィルタ（authorsをJOINする）と組み合わせても合作の曲が重複しないこと"""
         self.assertEqual(self._search_ids({"is_collab": "True", "author": "合作検索作者"}), [self.collab.id])
+
+
+class SongSearchIsOnTimelineFilterTest(TestCase):
+    """is_on_timeline フィルターのテスト（指定した場合はis_subeanaを強制的にTrueにする、#1336）"""
+
+    def setUp(self):
+        self.listed = Song.objects.create(title="年表掲載の界隈曲", is_subeana=True)
+        self.listed_xx = Song.objects.create(title="年表掲載の界隈外の曲", is_subeana=False)
+        self.unlisted = Song.objects.create(title="年表未掲載の界隈曲", is_subeana=True)
+        self.unlisted_xx = Song.objects.create(title="年表未掲載の界隈外の曲", is_subeana=False)
+        for row, song in enumerate([self.listed, self.listed_xx], start=2):
+            SongTimeline.objects.create(song=song, year=2024, sheet_id=1, row=row)
+
+    def _search_ids(self, params):
+        qs, _ = song_search({**params, "size": "100"})
+        return [s.id for s in qs]
+
+    def test_is_on_timeline_true_returns_only_listed_subeana_songs(self):
+        for value in ["True", "true"]:
+            with self.subTest(value=value):
+                self.assertEqual(self._search_ids({"is_on_timeline": value}), [self.listed.id])
+
+    def test_is_on_timeline_false_returns_only_unlisted_subeana_songs(self):
+        for value in ["False", "false"]:
+            with self.subTest(value=value):
+                self.assertEqual(self._search_ids({"is_on_timeline": value}), [self.unlisted.id])
+
+    def test_is_on_timeline_forces_is_subeana_true(self):
+        for value, expected in [("True", self.listed), ("False", self.unlisted)]:
+            with self.subTest(value=value):
+                self.assertEqual(self._search_ids({"is_on_timeline": value, "is_subeana": "False"}), [expected.id])
+
+    def test_is_on_timeline_not_specified_or_invalid_keeps_is_subeana(self):
+        for params in [{}, {"is_on_timeline": ""}, {"is_on_timeline": "abc"}]:
+            with self.subTest(params=params):
+                self.assertCountEqual(
+                    self._search_ids({**params, "is_subeana": "False"}),
+                    [self.listed_xx.id, self.unlisted_xx.id],
+                )
+
+    def test_is_on_timeline_with_distinct_filter(self):
+        """querysetを作り直すフィルタ（keyword）と組み合わせても絞り込まれること"""
+        self.assertEqual(self._search_ids({"is_on_timeline": "True", "keyword": "年表"}), [self.listed.id])
 
 
 class SongSearchImitateCountSortTest(TestCase):

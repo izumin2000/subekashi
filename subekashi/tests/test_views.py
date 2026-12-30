@@ -458,7 +458,7 @@ class TopViewTest(TestCase):
                 songs_checked = re.findall(checked_pattern, self.client.get(reverse("subekashi:songs")).content.decode())
 
                 self.assertEqual(top_checked, songs_checked)
-                self.assertEqual(len(top_checked), 11)
+                self.assertEqual(len(top_checked), 12)
 
     def test_search_with_invalid_cookie_is_keyword_only(self):
         """検索の表示設定のcookieが不正な値の場合、キーワードのみの検索フォームが表示される（#585）"""
@@ -640,6 +640,19 @@ class SongsViewTest(TestCase):
         self.assertContains(response, '<label for="search-form-radio-collab"><i class="fas fa-user-friends"></i><span class="icon-p-big">合作</span></label>')
         self.assertContains(response, '<input type="radio" id="is_collab-true" name="is_collab" value="True" checked>', count=1)
 
+    def test_is_on_timeline_query_param_selects_true_radio(self):
+        """is_on_timeline=True のとき年表掲載のフォームで「のみ」のラジオボタンが選択された状態で表示されること（#1336）"""
+        response = self.client.get(reverse("subekashi:songs"), {"is_on_timeline": "True"})
+        self.assertContains(response, '<label for="search-form-radio-timeline"><i class="fas fa-table"></i><span class="icon-p-big">年表掲載</span></label>')
+        self.assertContains(response, '<input type="radio" id="is_on_timeline-true" name="is_on_timeline" value="True" checked>', count=1)
+
+    def test_timeline_override_info_is_hidden_by_default(self):
+        """すべあな界隈曲に絞り込むことの案内は、年表掲載と界隈曲の種類のフォームに非表示で用意し、search_form.jsで表示すること（#1336）"""
+        content = self.client.get(reverse("subekashi:songs")).content.decode()
+        for name in ["timeline", "subeana"]:
+            with self.subTest(name=name):
+                self.assertIn(f'<p class="info override-info" id="{name}-override-info" hidden><i class="fas fa-info-circle info"></i>年表掲載のフィルタが有効なため、すべあな界隈曲のみを表示しています</p>', content)
+
     def test_imitate_form_label_is_imitate_source(self):
         """模倣のフォームは入力した曲を模倣元に持つ曲で絞り込むため、「模倣元」と模倣元のアイコンで表示されること（#1241）"""
         response = self.client.get(reverse("subekashi:songs"))
@@ -709,8 +722,8 @@ class SongsViewTest(TestCase):
         self.assertEqual(response.context["jokerange"], "on")
 
     def test_bool_query_params_all_fields(self):
-        """is_original/is_inst/is_questionable/is_special/is_collab/is_lack/is_deleted でもTrue/Falseが正しく変換されること"""
-        for field in ["is_original", "is_inst", "is_questionable", "is_special", "is_collab", "is_lack", "is_deleted"]:
+        """is_original/is_inst/is_questionable/is_special/is_collab/is_on_timeline/is_lack/is_deleted でもTrue/Falseが正しく変換されること"""
+        for field in ["is_original", "is_inst", "is_questionable", "is_special", "is_collab", "is_on_timeline", "is_lack", "is_deleted"]:
             for value in ["True", "False"]:
                 with self.subTest(field=field, value=value):
                     response = self.client.get(reverse("subekashi:songs"), {field: value})
@@ -794,6 +807,7 @@ class SongsViewTest(TestCase):
             ({"is_questionable": "True"}, "questionable"),
             ({"is_special": "True"}, "special"),
             ({"is_collab": "True"}, "collab"),
+            ({"is_on_timeline": "False"}, "timeline"),
             ({"is_deleted": "True"}, "deleted"),
             ({"is_lack": "True"}, "lack"),
             ({"is_draft": "True"}, "draft"),
@@ -959,7 +973,7 @@ class SongsViewTest(TestCase):
         response = self.client.get(reverse("subekashi:songs"))
         radios = re.findall(r'id="search-form-radio-(\w+)"', response.content.decode())
         self.assertEqual(radios[:4], ["keyword", "sort", "lyrics", "youtube"])
-        self.assertEqual(len(radios), 20)
+        self.assertEqual(len(radios), 21)
 
     def test_search_form_ignores_empty_query(self):
         """値が空のURLクエリではフォームが切り替わらないこと"""
@@ -972,7 +986,7 @@ class SongsViewTest(TestCase):
         expected = {
             "songrange": COOKIE_FORMS["songrange"]["default"],
             "jokerange": COOKIE_FORMS["jokerange"]["default"],
-            "is_original": "", "is_inst": "", "is_questionable": "", "is_special": "", "is_collab": "", "is_deleted": "", "is_lack": "", "is_draft": "",
+            "is_original": "", "is_inst": "", "is_questionable": "", "is_special": "", "is_collab": "", "is_on_timeline": "", "is_deleted": "", "is_lack": "", "is_draft": "",
         }
         for name, default in expected.items():
             with self.subTest(name=name):
@@ -6769,6 +6783,36 @@ class SongCardsViewTest(TestCase):
         self.assertEqual(response.status_code, 200)
         content = "".join(response.json())
         self.assertIn("合作カードテスト", content)
+        self.assertNotIn("カードテスト曲", content)
+
+    def test_is_on_timeline_shows_active_filter_and_subeana_info(self):
+        """is_on_timeline を指定したとき「年表掲載が有効です」と、すべあな界隈曲に絞り込むことが表示されること（#1336）"""
+        for value in ["True", "False"]:
+            with self.subTest(value=value):
+                response = self.client.get(
+                    reverse("subekashi:song_cards"), {"is_on_timeline": value}
+                )
+                self.assertEqual(response.status_code, 200)
+                content = "".join(response.json())
+                self.assertIn("年表掲載が有効です", content)
+                self.assertIn("すべあな界隈曲を表示しています", content)
+
+    def test_no_is_on_timeline_does_not_show_subeana_info(self):
+        """is_on_timeline を指定しないとき、すべあな界隈曲に絞り込むことは表示されないこと（#1336）"""
+        response = self.client.get(reverse("subekashi:song_cards"), {"is_subeana": "True"})
+        content = "".join(response.json())
+        self.assertNotIn("すべあな界隈曲を表示しています", content)
+
+    def test_is_on_timeline_filters_song_cards(self):
+        """is_on_timeline=True のとき年表に載っている曲のカードのみが返されること（#1336）"""
+        song = Song.objects.create(title="年表掲載カードテスト")
+        SongTimeline.objects.create(song=song, year=2024, sheet_id=1, row=2)
+        response = self.client.get(
+            reverse("subekashi:song_cards"), {"is_on_timeline": "True"}
+        )
+        self.assertEqual(response.status_code, 200)
+        content = "".join(response.json())
+        self.assertIn("年表掲載カードテスト", content)
         self.assertNotIn("カードテスト曲", content)
 
     def test_imitate_shows_active_filter(self):

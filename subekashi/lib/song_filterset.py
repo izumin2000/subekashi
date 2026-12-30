@@ -202,6 +202,8 @@ class SongFilter(django_filters.FilterSet):
     )
     is_lack = django_filters.BooleanFilter(method='filter_is_lack')
     is_collab = django_filters.BooleanFilter(method='filter_is_collab')
+    # すべあな界隈年表に載っているか。指定した場合はすべあな界隈曲に絞り込む（filter_queryset、#1336）
+    is_on_timeline = django_filters.BooleanFilter(method='filter_is_on_timeline')
 
     # ソート (randomをサポートするためCharFilterを使用)
     sort = django_filters.CharFilter(
@@ -261,6 +263,17 @@ class SongFilter(django_filters.FilterSet):
         if value:
             return queryset.filter(filter_by_collab())
         return queryset.exclude(filter_by_collab())
+
+    def filter_is_on_timeline(self, queryset, name, value):
+        """年表に載っている曲をフィルタ（Falseの場合は年表に載っている曲を除外）"""
+        return queryset.filter(timeline__isnull=not value)
+
+    def filter_queryset(self, queryset):
+        # 年表はすべあな界隈の年表のため、年表の指定がある場合はis_subeanaの指定に関わらずTrueにする（#1336）
+        # 検索フォーム(search_form.js)と検索結果(song_cards)で案内しているため、条件を変更した場合はそちらも合わせて変更する
+        if self.form.cleaned_data.get('is_on_timeline') is not None:
+            self.form.cleaned_data['is_subeana'] = True
+        return super().filter_queryset(queryset)
 
     def filter_sort(self, queryset, name, value):
         """ランダムソートを含むソート処理"""

@@ -138,6 +138,7 @@ def create_server(client):
             "カテゴリが曲以外の曲は、URL未登録のときだけ未完成になる"
         ) = None,
         is_collab: _flag("作者が2人以上の合作か") = None,
+        is_on_timeline: _flag("すべあな界隈年表に載っているか。指定するとすべあな界隈曲だけになる（is_subeanaの指定は無視される）") = None,
         view_gte: _integer("YouTubeの再生回数がこれ以上。指定するとYouTubeの動画がある曲だけになる") = None,
         view_lte: _integer("YouTubeの再生回数がこれ以下。指定するとYouTubeの動画がある曲だけになる") = None,
         like_gte: _integer("YouTubeの高評価数がこれ以上。指定するとYouTubeの動画がある曲だけになる") = None,

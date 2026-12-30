@@ -23,7 +23,7 @@ from subekashi import urls as subekashi_urls
 from subekashi.lib.song_search import DEFAULT_SIZE
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from subekashi.models import Ai, Author, AuthorAlias, AuthorLink, Contact, Editor, History, Prush, Song, SongLink, Stats, Word
+from subekashi.models import Ai, Author, AuthorAlias, AuthorLink, Contact, Editor, History, Prush, Song, SongLink, SongTimeline, Stats, Word
 from subekashi.views.api.song import SongAPI
 
 
@@ -161,6 +161,14 @@ class SongAPIListTest(TestCase):
         """is_collab=True で合作の曲（作者が2人以上の曲）のみ返されること（#943）"""
         self.song2.authors.add(self.author, Author.objects.create(name="APIテスト作者2"))
         response = self.client.get("/api/song/", {"is_collab": "True"})
+        data = response.json()
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["result"][0]["title"], "APIテスト曲2")
+
+    def test_is_on_timeline_filter_narrows_results(self):
+        """is_on_timeline=True で年表に載っている曲のみ返されること（#1336）"""
+        SongTimeline.objects.create(song=self.song2, year=2024, sheet_id=1, row=2)
+        response = self.client.get("/api/song/", {"is_on_timeline": "True"})
         data = response.json()
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["result"][0]["title"], "APIテスト曲2")

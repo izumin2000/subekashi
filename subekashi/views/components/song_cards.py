@@ -35,6 +35,7 @@ def get_active_filters(query):
         'mediatypes': 'メディア',
         'categorys': 'カテゴリ',
         'prush': 'プレラ',
+        'is_on_timeline': '年表掲載',
         'is_lack': '未完成',
         'is_draft': '下書き',
         'is_original': 'オリジナル模倣曲',
@@ -95,7 +96,11 @@ def song_cards(request):
         # 投稿日のソートなら.search-infoを追加
         if has_upload_time_sort(cleaned_query):
             result.append("<p class='search-info'>YouTubeの曲を表示しています</p>")
-        
+
+        # 年表掲載のフィルターはすべあな界隈曲に絞り込むため.search-infoを追加
+        if cleaned_query.get("is_on_timeline"):
+            result.append("<p class='search-info'>すべあな界隈曲を表示しています</p>")
+
         # ヒット数以外の何かしらの検索情報があれば水平線を画面に表示する
         if result:
             result.append("<hr>")
