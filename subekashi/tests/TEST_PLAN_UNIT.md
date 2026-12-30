@@ -841,7 +841,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 検索の表示のデフォルト（#585） | `is_shown_search`クッキーなし | context["is_shown_search"] = "on"、キーワードのみの検索フォーム（`#keyword`、placeholderは「タイトル・チャンネル名・歌詞・URL」）が表示され、`#search-form-radios`・`search_form.js`は無い |
 | 検索の表示がキーワードのみ（#585） | `is_shown_search=on` | キーワードのみの検索フォームが表示され、`#search-forms`は無い |
 | 検索の表示が非表示（#585） | `is_shown_search=off` | 「検索」の見出しと`#search-form`が無く、`search_form.js`も読み込まれない |
-| 検索の表示が全て表示（#585） | `is_shown_search=all` | `#search-form`の中に検索画面と同じフォーム（`components/search_form.html`）が表示される。ラジオボタンの並びは`SEARCH_FORM_QUERIES`のキーと一致し、キーワードのラジオボタンのみ選択され、キーワードのフォームのみ`hidden`が無い。`#search-form-radios-toggle`・`#youtube-queries`・送信ボタン（`#searchsubmit`）を含む |
+| 検索の表示が全て表示（#585） | `is_shown_search=all` | `#search-form`の中に検索画面と同じフォーム（`components/search_form.html`）が表示される。ラジオボタンの並びは★タブ（`custom`）と`SEARCH_FORM_QUERIES`のキーの順で、★タブのラジオボタンのみ選択され、★タブ（案内とリンク）と初期の項目のキーワードのフォームのみ`hidden`が無い（#1349）。`#search-form-radios-toggle`・`#youtube-queries`・送信ボタン（`#searchsubmit`）を含む |
 | 全て表示のJSの読み込み順（#585） | `is_shown_search=all` | `search_form.js`が`top.js`より先に読み込まれる |
 | top.jsに渡す全て表示の判定（#585） | `is_shown_search`が`all`・`on`・`off`・不正な値 | インラインのスクリプトの`const isShownAllSearch`は`all`の場合のみ`true`で、`search_form.js`は`true`の場合のみ読み込まれる（ずれると`top.js`がReferenceErrorになるため） |
 | 検索フォームのCSSの読み込み（#585） | `is_shown_search`が`all`・`on`・`off` | `css/components/search_form.css`は`all`の場合のみ、`top.css`より先に読み込まれる |
@@ -850,8 +850,9 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 全て表示で検索の選択肢の保存を反映（#585） | `is_shown_search=all`, `is_saved_select=on`, `search_sort=-view`, `search_songrange=subeana`, `search_jokerange=off`, `form_button=icon` | 検索画面と同じく`-view`・`subeana`・`off`のラジオボタンが選択され、`#search-form-radios`に`icon-only`が付く |
 | 全て表示で検索の選択肢の保存がoff（#585） | `is_shown_search=all`, `is_saved_select=off`, `search_sort=-view`, `search_songrange=subeana` | 保存された値ではなくデフォルト値（`-post_time`・`all`）のラジオボタンが選択される |
 | 全て表示の初期の選択が検索画面と一致する（#585） | `is_shown_search=all`で、cookieなし・`is_saved_select=on`と保存された選択肢・`is_saved_select=off`と保存された選択肢・`is_saved_select=on`と不正な値の4通り | トップ画面と、URLクエリが無い検索画面で、選択されているラジオボタン（並び替え・界隈曲・ネタ曲・真偽値のフィルタの12個）が一致する（`top.js`は表示時から変更していないラジオボタンをURLクエリに含めないため） |
+| 全て表示の★タブ（#1349） | `is_shown_search=all`, `search_custom_forms=sort,keyword` | 検索画面と同じく、★タブに並び替え・キーワードのフォームが表示される |
 | 検索の表示設定のcookieの不正な値（#585） | `is_shown_search`が`keyword`・`ALL`・`<script>` | context["is_shown_search"] = "on"、キーワードのみの検索フォームが表示され、`search_form.js`・`search_form.css`は読み込まれない |
-| 全て表示はトップ画面のURLクエリを使わない（#585） | `is_shown_search=all`, `is_saved_select=on`, `/?sort=-view&songrange=xx&is_lack=True&mediatypes=youtube`と`TEXT_FORMS`の全ての入力欄の値 | context["search_form"] = "keyword"、`-post_time`と未完成の「指定なし」が選択され、メディアは選択されず、入力欄は全て空（気づかないまま検索に送られないように）。`search_sort`・`search_songrange`・`search_jokerange`のcookieは保存されない |
+| 全て表示はトップ画面のURLクエリを使わない（#585） | `is_shown_search=all`, `is_saved_select=on`, `/?sort=-view&songrange=xx&is_lack=True&mediatypes=youtube`と`TEXT_FORMS`の全ての入力欄の値 | context["search_form"] = "custom"、`-post_time`と未完成の「指定なし」が選択され、メディアは選択されず、入力欄は全て空（気づかないまま検索に送られないように）。`search_sort`・`search_songrange`・`search_jokerange`のcookieは保存されない |
 
 | 初心者向け案内のデフォルト（#1236） | `is_shown_guide`クッキーなし | context["is_shown_guide"] = True、`#guide`が本文（`<article id="mainarticle">`）より前（`base.html`の`first_view`ブロック）に置かれ、「このサイトについて」「界隈曲とは」「すべあな界隈曲とは」の見出し（`<h2 class="guide-line">`）がある |
 | 初心者向け案内の「表示しない」ボタン（#1236） | `is_shown_guide`クッキーなし | `<button type="button" id="guide-close" class="action-button black-action-button">`（`fa-times`のアイコンと「表示しない」）が1つあり、背景の画像（`#guide-image`）の中ではなく、`#guide-image`の後ろの兄弟要素の中にある |
@@ -875,6 +876,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 検索フォームは`components/search_form.html`・`search_form.js`・`css/components/search_form.css`に切り出し、トップ画面の「全て表示」の検索と共通で使う。contextは`get_search_form_context`で作る。`search_form.css`は全ページでは読み込まず、使うページだけが`base.html`の`component_css`ブロックで読み込む。
 
 カテゴリのフォーム（#423）は、カテゴリごとに「すべあな界隈曲」と同じ指定なし・のみ・以外のラジオボタン（`components/bool_filter.html`、`name="category_<カテゴリ>"`）を並べる。選択はまとめて`categorys`のクエリ（カンマ区切りで、「以外」のカテゴリは先頭に~を付ける。例：`arrange,~meme`）にし、`search_categorys` cookieにも同じ形式で保存する。Djangoはカンマを含むcookieの値を`"arrange\054~meme"`のように8進数でエスケープするため、`base.js`の`getCookie()`で元の文字に戻す。選択の変更時の保存（`songs.js`）・ブラウザバック時の復元（`search_form.js`の`restoreFormValuesFromCookies()`）はDjangoテストでは確認できないため、Playwrightで確認する。
+
+★タブ（#1349）は、ラジオボタンの一番左に並べ、URLクエリで項目が指定されていない場合に初期表示する。設定画面（7-17）で選んだ項目のフォームを、選んだ順にまとめて表示する。選んだ項目は`search_custom_forms` cookieにカンマ区切りで保存し、`parse_custom_forms()`で存在しない項目と重複を除く。cookieが無い場合は`DEFAULT_CUSTOM_FORMS`（キーワードのみ）とし、全ての項目を外して保存した場合（空の値）は何も表示しない。`search_form.js`には`json_script`（`#default-custom-forms`）で初期の項目を渡す。HTMLのフォームの並びは変えず、`search_form.js`がcookieの順に並べ替える（別のタブや戻る前の画面で設定を変えた場合も、★タブを表示するときに並べ直す）。並べ替え・入力欄の選択・★タブのバッジ（★タブの中のいずれかのフォームでフィルタが有効な場合に表示）はDjangoテストでは確認できないため、Playwrightで確認する。
 
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
@@ -910,16 +913,22 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | songrangeクエリ(検索フォーム経由)は引き続きcookieに保存される | `is_saved_select=on`, `?songrange=xx` | `search_songrange` cookieに "xx" が保存される |
 | save_select=offのURLクエリは保存設定cookieを上書きしない（#376） | `is_saved_select=on`, `search_sort=-view`・`search_songrange=subeana` (cookie), `?sort=upload_time&songrange=xx&save_select=off`（トップ画面の投稿予定の「もっと見る」等のリンク） | context["sort"] = "upload_time"・context["songrange"] = "xx"（表示には反映）、`search_sort`・`search_songrange` cookieは保存されない |
 | save_select=offでもURLクエリに無いフォームは保存した選択を使う（#376） | `is_saved_select=on`, `search_songrange=subeana`・`search_jokerange=off` (cookie), `?sort=upload_time&save_select=off` | context["songrange"] = "subeana"・context["jokerange"] = "off" |
-| 検索フォームの初期表示（デフォルト） | URLクエリなし | context["search_form"] = "keyword"、キーワードのラジオボタンが選択され、他のフォームは `hidden` |
+| 検索フォームの初期表示（デフォルト、#1349） | URLクエリなし | context["search_form"] = "custom"、★タブ（`fas fa-star`、「カスタマイズ」）のラジオボタンが選択され、他のフォームは `hidden` |
+| ★タブの項目が未設定（#1349） | cookie無し | キーワードのフォームと★タブのリンクを表示し、`#custom-empty-info`は`hidden`。初期の項目を`#default-custom-forms`で出力する |
+| ★タブの項目が空（#1349） | `search_custom_forms=""` | フォームは表示せず、「このタブに表示する項目は、設定画面で選べます」（`#custom-empty-info`）と設定画面の`#search_custom_forms`へのリンクを表示する |
+| ★タブの項目が設定済み（#1349） | `search_custom_forms=sort,keyword,unknown,custom,sort` | context["custom_forms"] = ["sort", "keyword"]（存在しない項目と重複は除く）。キーワード・並び替えのフォームと★タブのリンクが表示され、`#custom-empty-info`は`hidden` |
+| ★タブの項目はURLクエリで指定した表示に影響しない（#1349） | `search_custom_forms=sort,keyword`、`?title=テスト` | タイトルのフォームのみ表示される |
+| ★タブの項目は選択肢の保存の設定に関わらず使う（#1349） | `is_saved_select=off`、`search_custom_forms=lyrics` | ★タブに歌詞のフォームが表示される |
+| 検索フォームの定義の一致（#1349） | - | ラジオボタンと設定画面に使う`SEARCH_FORMS`の値が、`SEARCH_FORM_QUERIES`のキーと同じ項目・順番 |
 | 検索フォームのラジオボタンは必ず1つ選択される | URLクエリなし・各フォームのURLクエリ | `name="search-form"` のラジオボタンが常に1つだけ選択される（JSはこれを前提にしている） |
-| 全てのフォームにURLクエリが対応づけられている | GETリクエスト | 21個のラジオボタンの並びが `SEARCH_FORM_QUERIES` のキーの並びと一致する |
+| 全てのフォームにURLクエリが対応づけられている | GETリクエスト | ★タブを除く21個のラジオボタンの並びが `SEARCH_FORM_QUERIES` のキーの並びと一致する（★タブは対応するURLクエリが無い） |
 | 真偽値のフィルタの不正な値 | `?is_lack=foo` | 「未完成」のフォームが表示され、「指定なし」のラジオボタンが選択される |
 | mediatypesのURLクエリ | `?mediatypes=youtube,nicovideo,unknown` | URLのフォームが表示され、YouTube・ニコニコ動画のチェックボックスのみ選択される（存在しないメディアは無視） |
 | mediatypes未指定 | URLクエリなし | メディアのチェックボックスは選択されない |
 | カテゴリのフォーム（#423） | URLクエリなし | `Song.CHOICES` の順に全てのカテゴリの指定なし・のみ・以外のラジオボタンが表示され、全て指定なし（`data-default`）が選択される。チェックボックスは無い |
 | カテゴリのラジオボタンのアイコン（#423） | GETリクエスト | 見出しに `SONG_CATEGORIES` のアイコンが付く（ネタ動画は `far fa-laugh-squint`） |
 | categorysのURLクエリ（#423） | `?categorys=arrange,~meme,unknown,~unknown` | アレンジの「のみ」・ネタ動画の「以外」が選択され、`context["category_filters"]` の値と一致する（存在しないカテゴリは無視） |
-| 保存したカテゴリの選択（#423） | `is_saved_select=on`, `search_categorys=arrange,~meme,unknown` (cookie) | アレンジの「のみ」・ネタ動画の「以外」が選択される。表示するフォームはキーワードのまま |
+| 保存したカテゴリの選択（#423） | `is_saved_select=on`, `search_categorys=arrange,~meme,unknown` (cookie) | アレンジの「のみ」・ネタ動画の「以外」が選択される。表示するフォームは★タブのまま |
 | 保存がoffのカテゴリの選択（#423） | `is_saved_select=off`, `search_categorys=arrange` (cookie) | 全て指定なし |
 | categorysのURLクエリはcookieを上書きしない（#423） | `is_saved_select=on`, `search_categorys=meme` (cookie), `?categorys=~arrange` | アレンジの「以外」のみ選択され、`search_categorys` cookieは保存されない（曲ページのタグのリンク等の一時的な絞り込みのため） |
 | カテゴリの選択の変更を保存（#423） | `is_saved_select=on`, `POST {categorys="~meme,unknown,arrange"}`（songs.jsのPOST） | `search_categorys` cookieに、選択肢にあるカテゴリのみを `SONG_CATEGORIES` の順にした `"arrange,~meme"` が `LONG_TERM_COOKIE_AGE` で保存される |
@@ -928,10 +937,10 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 並び替え等の変更（#423） | `is_saved_select=on`, `search_categorys=~arrange` (cookie), `POST {sort="-view"}` | `search_categorys` cookieは保存されず、アレンジの「以外」が選択される |
 | 検索フォームの初期表示（URLクエリ指定） | `?title=テスト` `?mediatypes=youtube` `?categorys=arrange` `?view_gte=100` `?is_subeana=xx` `?jokerange=off` `?is_original=True` `?is_inst=True` `?is_questionable=True` `?is_special=True` `?is_collab=True` `?is_on_timeline=False` `?is_lack=True` `?sort=-view` など | URLクエリを含むフォーム（title/url/category/youtube/subeana/joke/original/inst/questionable/special/collab/timeline/lack/sortなど）が表示される |
 | 検索フォームの初期表示（複数指定） | `?is_lack=True&keyword=テスト` / `?title=テスト&sort=-view` / `?title=テスト&view_gte=100` / `?view_gte=100&lyrics=テスト` | ラジオボタンの並び順で先の "keyword" / "sort" / "youtube" / "lyrics" が表示される |
-| ラジオボタンの並び順 | GETリクエスト | よく利用するため、先頭からキーワード・並び替え・歌詞・YouTubeの順に並ぶ（全21個。プレラは#1064、年表掲載は#1336で追加） |
+| ラジオボタンの並び順 | GETリクエスト | 先頭に★タブ、続けてよく利用するキーワード・並び替え・歌詞・YouTubeの順に並ぶ（全22個。プレラは#1064、年表掲載は#1336、★タブは#1349で追加） |
 | プレラのフォーム（#1064） | 2021年・2024年（2件）・2025年の日付のプレラと、日付が無いプレラが登録されている | プレラのラジオボタン（`fas fa-angle-double-right` のアイコン）と、`<select id="prush" name="prush">` の選択肢が表示される。選択肢は「指定なし」（値は空）と、プレラの日付（`Prush.date`）の新しい順に並べ、年ごとの `<optgroup>`（「2025年」「2024年」「2021年」、日付が無いものは最後の「年が不明」）に分けたプレラの名前。`select` の値も `search_form.js` の `FORM_QUERIES` でクエリに入る。年のグループのラベルは太字にせず灰色（`search_form.css`）にする（ブラウザでの確認はPlaywright） |
 | `prush` のURLクエリ（#1064） | `?prush=年末プレラ５`（曲ページのタグのリンク） | プレラのフォームを表示し、「年末プレラ５」の選択肢を選択した状態にする（`selected_prush`。テキストの入力欄ではないため `TEXT_FORMS` には含めない） |
-| 検索フォームの初期表示（空の値） | `?title=` | "keyword" が表示される |
+| 検索フォームの初期表示（空の値） | `?title=` | "custom"（★タブ）が表示される |
 | デフォルト値のラジオボタンに`data-default` | GETリクエスト | フィルタバッジは`data-default`のラジオボタンをデフォルト値として判定するため、各フィルタで1つだけ付き、`songrange`・`jokerange` は `COOKIE_FORMS` のデフォルト値、真偽値のフィルタは `""`（指定なし）のラジオボタンに付く |
 | cookieの不正な値 | `search_songrange`・`search_jokerange`・`search_sort` に不正な値 (cookie) | デフォルト値（`all`・`on`・`-post_time`）のラジオボタンが選択される |
 | 並び替えのラジオボタン | `?sort=-view` | `select` ではなく `SORT_CHOICES` の数のラジオボタンが表示され、`-view` のみが選択される |
@@ -1685,6 +1694,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 
 検索画面のセクションの「フォームボタン」（`form_button`）で、検索画面のフォームを切り替えるラジオボタン（`#search-form-radios`）を「アイコンのみ」（`icon`）か「アイコンと文字」（`icon_text`、デフォルト）にできる。「アイコンのみ」の場合は`#search-form-radios`に`icon-only`クラスを付け、`css/components/search_form.css`でラベルの`::before`（丸）と`.icon-p-big`（文字）を非表示にする。文字は読み上げでラジオボタンの名前として使われるよう、`display: none`ではなく見えない状態にする。並び替え等のフォーム内のラジオボタンや、検索フォーム以外のラジオボタンには影響しない（トップ画面の「全て表示」の検索フォームにも反映される）。見た目はDjangoテストでは確認できないため、Playwrightで確認する。
 
+検索画面のセクションの「★タブの項目」（`search_custom_forms`、#1349）は、検索画面の★タブに表示する項目をチェックボックスで選び、上下のボタンで順番を変える。選んだ項目は★タブに表示する順で上に、残りの項目は検索画面と同じ順で後ろに並べる。チェックを変えた項目は選んだ項目の末尾（外した場合はその直後）に移動し、上下のボタンは選んだ項目の中でのみ使える。変更のたびに、前の保存の完了を待ってから保存する（古い値が後から保存されないように）。項目の移動・ボタンの状態・戻ったときの復元はDjangoテストでは確認できないため、Playwrightで確認する。
+
 トップ画面のセクションの「検索の表示」（`is_shown_search`）は「全て表示」（`all`）・「キーワードのみ」（`on`）・「非表示」（`off`）から選べる（#585）。以前の「表示」の設定を引き継ぐため、「キーワードのみ」の値は`on`とする。
 
 トップ画面のセクションの「初心者向け案内の表示」（`is_shown_guide`）は「表示」（`on`）・「非表示」（`off`）から選べる（#1236）。トップ画面の「表示しない」ボタンで閉じると`off`になり、ここで再び表示できる。トップ画面では`off`以外の値を表示とするため、不正な値の場合も「表示」を選択する。
@@ -1706,6 +1717,9 @@ Google検索のセクションの「ニュースの提供元」は、当サイ�
 | フォントの設定のcookieを反映（#584） | `font`に`imitate`・`k8x12s`・`<script>`のcookieを送信 | それぞれ「源全ゴシック」・「k8x12S」・「源全ゴシック」のみが選択される |
 | フォームボタンの設定のデフォルト | cookie無し | 「フォームボタン」の`<select id="form_button">`が表示され、選択肢は「アイコンのみ」（`icon`）・「アイコンと文字」（`icon_text`）の順で、「アイコンと文字」が選択される |
 | フォームボタンの設定のcookieを反映 | `form_button=icon`のcookieを送信 | 「アイコンのみ」が選択される |
+| ★タブの項目のデフォルト（#1349） | cookie無し | キーワードのみが選択され、残りは検索画面と同じ順で未選択 |
+| ★タブの項目が空（#1349） | `search_custom_forms=""` | 全ての項目が検索画面と同じ順で並び、全て未選択 |
+| ★タブの項目のcookieを反映（#1349） | `search_custom_forms=draft,sort,unknown` | 下書き・並び替えがこの順で上に並んで選択され、残りは検索画面と同じ順で未選択 |
 | チュートリアルのアイコン | GETリクエスト | 選択肢の保存のチュートリアル（`data-tutorial="select"`）のアイコンは「検索の選択肢の保存」にのみ付き、「フォームボタン」には付かない |
 | Googleの優先するソースへのリンク（#1151） | GETリクエスト | 「Google検索」のセクションに、`https://www.google.com/preferences/source?q=lyrics.imicomweb.com`へのリンクが`target="_blank" rel="noopener noreferrer"`付きの`action-button black-action-button`で表示される |
 
@@ -1723,6 +1737,9 @@ Google検索のセクションの「ニュースの提供元」は、当サイ�
 | 初心者向け案内の表示の設定の許可されていない値は保存しない（#1236） | `{"cookies": {"is_shown_guide": "hidden"}}`・`{"cookies": {"is_shown_guide": "<script>"}}` | HTTP 200、`is_shown_guide`のcookieは保存されない |
 | フォントの設定の保存（#584） | `{"cookies": {"font": "imitate"}}`・`"k8x12s"` | HTTP 200、`font`のcookieが送信した値で保存される |
 | フォントの設定の許可されていない値は保存しない（#584） | `{"cookies": {"font": "k8x12"}}`・`{"cookies": {"font": "<script>"}}` | HTTP 200、`font`のcookieは保存されない |
+| ★タブの項目の保存（#1349） | `{"cookies": {"search_custom_forms": "sort,keyword"}}`・`"draft"`・`""` | HTTP 200、`search_custom_forms`のcookieが送信した値で`LONG_TERM_COOKIE_AGE`で保存される |
+| ★タブの項目の許可されていない値は保存しない（#1349） | `"unknown"`・`"custom"`・`"keyword,unknown"`・`"keyword,keyword"`・`"keyword,"`・`"<script>"`・配列・数値・`null` | HTTP 200、`search_custom_forms`のcookieは保存されない |
+| 保存した★タブの項目を検索画面に反映（#1349） | `search_custom_forms=lyrics,title`を保存して`GET /songs/` | context["custom_forms"] = ["lyrics", "title"] |
 | 保存したフォントを`<html>`に反映（#584） | cookie無し、`font=k8x12s`のcookie（トップ・曲の検索・設定の各ページ）、`font`に`"><script>alert(1)</script>`のcookie | それぞれ`<html lang="ja" data-font="imitate">`・`data-font="k8x12s"`・`data-font="imitate"`になり、不正な値のスクリプトは出力されない |
 | ヘッダーのロゴはフォントの設定に合わせる（#584） | トップ画面のGET | ロゴの文言のリンクは`class="mainfont"`で、旧クラス名の`imitatefont`は含まれない |
 

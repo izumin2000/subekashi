@@ -19,3 +19,63 @@ h2 {
     font-size: 16px;
     text-align: center;
 }
+
+/* ★タブの項目（#1349） */
+/* 検索画面の★タブの「表示する項目を編集」から開いたときに、ヘッダーに隠れないようにする */
+#search_custom_forms {
+    scroll-margin-top: 80px;
+}
+
+#search_custom_forms h3 {
+    margin: 0 0 15px 0;
+    font-size: 22px;
+    text-align: center;
+}
+
+#search_custom_forms ul {
+    max-width: 420px;
+    margin: 0 auto 20px auto;
+    padding: 0;
+    list-style: none;
+}
+
+#search_custom_forms li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 4px 8px;
+    background-color: #222;
+    border-radius: 10px;
+}
+
+#search_custom_forms li input {
+    flex-shrink: 0;
+    margin: 0;
+}
+
+#search_custom_forms li label {
+    flex: 1;
+    margin: 0;
+    text-align: left;
+}
+
+#search_custom_forms li button {
+    flex-shrink: 0;
+    width: 44px;
+    height: 36px;
+    margin: 0;
+    font-size: 16px;
+    background-color: #444;
+}
+
+#search_custom_forms li button:hover, #search_custom_forms li button:active {
+    background-color: #666;
+}
+
+#search_custom_forms li button:disabled {
+    background-color: #444;
+    box-shadow: none;
+    opacity: 0.25;
+    cursor: default;
+}

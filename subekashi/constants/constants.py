@@ -254,6 +254,34 @@ SONG_CATEGORIES = [
 SHORT_TERM_COOKIE_AGE = 30 * 60
 LONG_TERM_COOKIE_AGE = 365 * 24 * 60 * 60
 
+# 検索画面のフォーム。この順でフォームを切り替えるラジオボタンに並べる（★タブを除く）
+# 設定画面では、この中から★タブに表示する項目を選ぶ（#1349）
+SEARCH_FORMS = [
+    {'value': 'keyword', 'icon': 'fas fa-search', 'label': 'キーワード'},
+    {'value': 'sort', 'icon': 'fas fa-sort-amount-down', 'label': '並び替え'},
+    {'value': 'lyrics', 'icon': 'fas fa-align-center', 'label': '歌詞'},
+    {'value': 'youtube', 'icon': 'fab fa-youtube', 'label': 'YouTube'},
+    {'value': 'title', 'icon': 'fab fa-itunes-note', 'label': 'タイトル'},
+    {'value': 'author', 'icon': 'fas fa-user', 'label': '作者'},
+    {'value': 'url', 'icon': 'fas fa-link', 'label': 'URL'},
+    {'value': 'imitate', 'icon': 'fas fa-sitemap imitate', 'label': '模倣元'},
+    {'value': 'category', 'icon': 'fas fa-shapes', 'label': 'カテゴリ'},
+    {'value': 'prush', 'icon': 'fas fa-angle-double-right', 'label': 'プレラ'},
+    {'value': 'timeline', 'icon': 'fas fa-table', 'label': '年表掲載'},
+    {'value': 'subeana', 'icon': 'fas fa-border-style', 'label': '界隈曲の種類'},
+    {'value': 'joke', 'icon': 'far fa-meh-rolling-eyes', 'label': 'ネタ曲'},
+    {'value': 'original', 'icon': 'fas fa-external-link-alt', 'label': 'オリジナル模倣曲'},
+    {'value': 'inst', 'icon': 'fas fa-comment-slash', 'label': 'インスト曲'},
+    {'value': 'questionable', 'icon': 'fas fa-question', 'label': '界隈曲?'},
+    {'value': 'special', 'icon': 'fas fa-magic', 'label': 'スペシャルデザイン'},
+    {'value': 'collab', 'icon': 'fas fa-user-friends', 'label': '合作'},
+    {'value': 'deleted', 'icon': 'far fa-eye-slash', 'label': '非公開/削除済み'},
+    {'value': 'lack', 'icon': 'fas fa-tasks', 'label': '未完成'},
+    {'value': 'draft', 'icon': 'fas fa-user-edit', 'label': '下書き'},
+]
+# ★タブの項目を設定していない場合に表示する項目（cookieに保存する値と同じカンマ区切り）
+DEFAULT_CUSTOM_FORMS = 'keyword'
+
 # 検索画面のフォームを切り替えるラジオボタンの表示（設定画面のフォームボタン）
 FORM_BUTTON_CHOICES = {"icon", "icon_text"}
 FORM_BUTTON_DEFAULT = "icon_text"

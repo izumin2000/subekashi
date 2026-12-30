@@ -3,14 +3,15 @@ from django.http import JsonResponse
 from django.views import View
 from subekashi.lib.ip import get_ip
 from subekashi.models import Editor
-from subekashi.constants.constants import LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, FONT_CHOICES, FONT_DEFAULT
+from subekashi.constants.constants import LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, FONT_CHOICES, FONT_DEFAULT, SEARCH_FORMS
+from subekashi.views.songs import CUSTOM_FORMS_COOKIE, get_custom_forms, parse_custom_forms
 import json
 
 # 設定可能なcookieキーのホワイトリスト
 ALLOWED_SETTING_KEYS = {
     'songrange', 'jokerange', 'is_shown_guide', 'news_type', 'is_shown_search',
     'is_shown_new', 'is_shown_upcoming', 'is_shown_ad', 'is_shown_ai', 'is_shown_lack',
-    'is_saved_select', 'form_button', 'brlyrics', 'pc_menu_position', 'font'
+    'is_saved_select', 'form_button', 'brlyrics', 'pc_menu_position', 'font', CUSTOM_FORMS_COOKIE
 }
 
 # 各設定の許可される値
@@ -31,6 +32,13 @@ ALLOWED_SETTING_VALUES = {
     'pc_menu_position': {'header', 'aside'},
     'font': FONT_CHOICES
 }
+
+
+def is_allowed_setting_value(key, value):
+    # ★タブの項目は複数の値をカンマ区切りで保存するため、値の一覧ではなく形式で検証する（#1349）
+    if key == CUSTOM_FORMS_COOKIE:
+        return isinstance(value, str) and value == ",".join(parse_custom_forms(value))
+    return value in ALLOWED_SETTING_VALUES.get(key, set())
 
 
 class SettingView(View):
@@ -211,10 +219,18 @@ class SettingView(View):
             ],
         }
 
+        # ★タブの項目は、表示する項目を★タブに表示する順で上に並べ、表示しない項目を後ろに並べる（#1349）
+        custom_forms = get_custom_forms(request.COOKIES)
+        custom_form_items = sorted(
+            ({**form, "checked": form["value"] in custom_forms} for form in SEARCH_FORMS),
+            key=lambda form: custom_forms.index(form["value"]) if form["checked"] else len(custom_forms),
+        )
+
         context = {
             "metatitle": "設定",
             "editor": editor,
             "settings": settings_data,
+            "custom_form_items": custom_form_items,
         }
         return render(request, "subekashi/setting.html", context)
 
@@ -237,7 +253,7 @@ class SaveSettingsView(View):
                     continue
 
                 # 値のバリデーション
-                if value not in ALLOWED_SETTING_VALUES.get(key, set()):
+                if not is_allowed_setting_value(key, value):
                     continue
 
                 response.set_cookie(
