@@ -21,6 +21,8 @@
     <label for="search-form-radio-category"><i class="fas fa-shapes"></i><span class="icon-p-big">カテゴリ</span></label>
     <input type="radio" id="search-form-radio-prush" name="search-form" value="prush" {% if search_form == "prush" %}checked{% endif %}>
     <label for="search-form-radio-prush"><i class="fas fa-angle-double-right"></i><span class="icon-p-big">プレラ</span></label>
+    <input type="radio" id="search-form-radio-timeline" name="search-form" value="timeline" {% if search_form == "timeline" %}checked{% endif %}>
+    <label for="search-form-radio-timeline"><i class="fas fa-table"></i><span class="icon-p-big">年表掲載</span></label>
     <input type="radio" id="search-form-radio-subeana" name="search-form" value="subeana" {% if search_form == "subeana" %}checked{% endif %}>
     <label for="search-form-radio-subeana"><i class="fas fa-border-style"></i><span class="icon-p-big">界隈曲の種類</span></label>
     <input type="radio" id="search-form-radio-joke" name="search-form" value="joke" {% if search_form == "joke" %}checked{% endif %}>
@@ -171,6 +173,10 @@
             </select>
         </div>
     </div>
+    <div class="search-form" id="search-form-timeline" {% if search_form != "timeline" %}hidden{% endif %}>
+        {% include "subekashi/components/bool_filter.html" with name="is_on_timeline" icon="fas fa-table" label="年表掲載" value=is_on_timeline %}
+        <p class="info override-info" id="timeline-override-info" hidden><i class="fas fa-info-circle info"></i>年表掲載のフィルタが有効なため、すべあな界隈曲のみを表示しています</p>
+    </div>
     <div class="search-form" id="search-form-subeana" {% if search_form != "subeana" %}hidden{% endif %}>
         <div class="radio-col">
             <p class="radio-col-label"><i class="fas fa-border-style"></i><span class="icon-p-big">すべあな界隈曲</span></p>
@@ -183,6 +189,7 @@
                 <label for="songrange-xx"><i class="fas fa-not-equal"></i><span class="icon-p-big">以外</span></label>
             </div>
         </div>
+        <p class="info override-info" id="subeana-override-info" hidden><i class="fas fa-info-circle info"></i>年表掲載のフィルタが有効なため、すべあな界隈曲のみを表示しています</p>
     </div>
     <div class="search-form" id="search-form-joke" {% if search_form != "joke" %}hidden{% endif %}>
         <div class="radio-col">

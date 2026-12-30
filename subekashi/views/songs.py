@@ -28,7 +28,7 @@ COOKIE_FORMS = {
 TEXT_FORMS = ["keyword", "lyrics", *YOUTUBE_FILTERS, "title", "author", "url", "imitate"]
 
 # 真偽値のフィルタ（True・False・フィルタなしの3値）
-BOOL_FORMS = ["is_subeana", "is_joke", "is_lack", "is_draft", "is_original", "is_inst", "is_deleted", "is_questionable", "is_special", "is_collab"]
+BOOL_FORMS = ["is_subeana", "is_joke", "is_lack", "is_draft", "is_original", "is_inst", "is_deleted", "is_questionable", "is_special", "is_collab", "is_on_timeline"]
 
 # ラジオボタンで切り替えるフォームと、そのフォームに含まれるURLクエリ
 # URLクエリが指定されている場合は該当するフォームを初期表示する
@@ -44,6 +44,7 @@ SEARCH_FORM_QUERIES = {
     'imitate': ['imitate'],
     'category': ['categorys'],
     'prush': ['prush'],
+    'timeline': ['is_on_timeline'],
     'subeana': ['songrange', 'is_subeana'],
     'joke': ['jokerange', 'is_joke'],
     'original': ['is_original'],

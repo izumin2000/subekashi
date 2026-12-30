@@ -849,7 +849,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 全て表示で保存したカテゴリを反映（#423） | `is_shown_search=all`, `is_saved_select=on`, `search_categorys=arrange,~meme` | 検索画面と同じく、アレンジの「のみ」・ネタ動画の「以外」のラジオボタンが選択される |
 | 全て表示で検索の選択肢の保存を反映（#585） | `is_shown_search=all`, `is_saved_select=on`, `search_sort=-view`, `search_songrange=subeana`, `search_jokerange=off`, `form_button=icon` | 検索画面と同じく`-view`・`subeana`・`off`のラジオボタンが選択され、`#search-form-radios`に`icon-only`が付く |
 | 全て表示で検索の選択肢の保存がoff（#585） | `is_shown_search=all`, `is_saved_select=off`, `search_sort=-view`, `search_songrange=subeana` | 保存された値ではなくデフォルト値（`-post_time`・`all`）のラジオボタンが選択される |
-| 全て表示の初期の選択が検索画面と一致する（#585） | `is_shown_search=all`で、cookieなし・`is_saved_select=on`と保存された選択肢・`is_saved_select=off`と保存された選択肢・`is_saved_select=on`と不正な値の4通り | トップ画面と、URLクエリが無い検索画面で、選択されているラジオボタン（並び替え・界隈曲・ネタ曲・真偽値のフィルタの11個）が一致する（`top.js`は表示時から変更していないラジオボタンをURLクエリに含めないため） |
+| 全て表示の初期の選択が検索画面と一致する（#585） | `is_shown_search=all`で、cookieなし・`is_saved_select=on`と保存された選択肢・`is_saved_select=off`と保存された選択肢・`is_saved_select=on`と不正な値の4通り | トップ画面と、URLクエリが無い検索画面で、選択されているラジオボタン（並び替え・界隈曲・ネタ曲・真偽値のフィルタの12個）が一致する（`top.js`は表示時から変更していないラジオボタンをURLクエリに含めないため） |
 | 検索の表示設定のcookieの不正な値（#585） | `is_shown_search`が`keyword`・`ALL`・`<script>` | context["is_shown_search"] = "on"、キーワードのみの検索フォームが表示され、`search_form.js`・`search_form.css`は読み込まれない |
 | 全て表示はトップ画面のURLクエリを使わない（#585） | `is_shown_search=all`, `is_saved_select=on`, `/?sort=-view&songrange=xx&is_lack=True&mediatypes=youtube`と`TEXT_FORMS`の全ての入力欄の値 | context["search_form"] = "keyword"、`-post_time`と未完成の「指定なし」が選択され、メディアは選択されず、入力欄は全て空（気づかないまま検索に送られないように）。`search_sort`・`search_songrange`・`search_jokerange`のcookieは保存されない |
 
@@ -892,6 +892,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 真偽値フィルタは重複して表示しない | `?is_inst=True&is_original=False` | インスト曲・オリジナル模倣曲のラジオボタンはそれぞれ1つのフォームにのみ表示される |
 | スペシャルデザインのフィルタ（#939） | `?is_special=True` | 「スペシャルデザイン」のラジオボタン（`fas fa-magic`）が表示され、`is_special-true`（のみ）のラジオボタンが1つだけ選択された状態で表示される |
 | 合作のフィルタ（#943） | `?is_collab=True` | 「合作」のラジオボタン（`fas fa-user-friends`）が表示され、`is_collab-true`（のみ）のラジオボタンが1つだけ選択された状態で表示される |
+| 年表掲載のフィルタ（#1336） | `?is_on_timeline=True` | 「年表掲載」のラジオボタン（`fas fa-table`）が表示され、`is_on_timeline-true`（のみ）のラジオボタンが1つだけ選択された状態で表示される |
+| 年表掲載のフィルタの案内（#1336） | GETリクエスト | 「年表掲載のフィルタが有効なため、すべあな界隈曲のみを表示しています」が、年表掲載（`#timeline-override-info`）と界隈曲の種類（`#subeana-override-info`）のフォームに非表示（`hidden`）で用意される。`search_form.js`が`is_on_timeline`の指定がある場合のみ表示し、両方のラジオボタンにバッジを付ける（ブラウザでの確認はPlaywright） |
 | 模倣元のフォーム（#1241） | GETリクエスト | フォームを選ぶラジオボタンと`#imitate`のラベルが「模倣元」・模倣元のアイコン（`fas fa-sitemap imitate`）で表示される（入力した曲を模倣元に持つ曲で絞り込むため） |
 | 界隈曲の種類・ネタ曲のラジオボタン | `?is_subeana=xx&is_joke=False` | 「以外」(`songrange-xx`・`jokerange-off`) のラジオボタンが選択された状態で表示される（選択肢は「指定なし」「のみ」「以外」） |
 | 界隈曲の種類・ネタ曲のラジオボタン（未指定） | URLクエリなし | `songrange-all`・`jokerange-on`（指定なし）のラジオボタンが選択された状態で表示される |
@@ -902,7 +904,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | is_joke=off | `?is_joke=off` | context["jokerange"] = "off" |
 | is_joke=all | `?is_joke=all` | context["jokerange"] = "on" |
 | is_joke=on | `?is_joke=on` | context["jokerange"] = "on" |
-| is_original/is_inst/is_questionable/is_special/is_collab/is_lack/is_deleted | 各フィールドに `True` / `False` | 対応 context フィールドが "True" / "False" |
+| is_original/is_inst/is_questionable/is_special/is_collab/is_on_timeline/is_lack/is_deleted | 各フィールドに `True` / `False` | 対応 context フィールドが "True" / "False" |
 | is_subeana経由の絞り込み(タグリンク等)は保存設定cookieを上書きしない | `is_saved_select=on`, `search_songrange=subeana` (cookie), `?is_subeana=xx` | context["songrange"] = "xx"（表示のみ反映）、`search_songrange` cookieは上書きされない |
 | is_joke経由の絞り込み(タグリンク等)は保存設定cookieを上書きしない | `is_saved_select=on`, `search_jokerange=on` (cookie), `?is_joke=only` | context["jokerange"] = "only"（表示のみ反映）、`search_jokerange` cookieは上書きされない |
 | songrangeクエリ(検索フォーム経由)は引き続きcookieに保存される | `is_saved_select=on`, `?songrange=xx` | `search_songrange` cookieに "xx" が保存される |
@@ -910,7 +912,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | save_select=offでもURLクエリに無いフォームは保存した選択を使う（#376） | `is_saved_select=on`, `search_songrange=subeana`・`search_jokerange=off` (cookie), `?sort=upload_time&save_select=off` | context["songrange"] = "subeana"・context["jokerange"] = "off" |
 | 検索フォームの初期表示（デフォルト） | URLクエリなし | context["search_form"] = "keyword"、キーワードのラジオボタンが選択され、他のフォームは `hidden` |
 | 検索フォームのラジオボタンは必ず1つ選択される | URLクエリなし・各フォームのURLクエリ | `name="search-form"` のラジオボタンが常に1つだけ選択される（JSはこれを前提にしている） |
-| 全てのフォームにURLクエリが対応づけられている | GETリクエスト | 20個のラジオボタンの並びが `SEARCH_FORM_QUERIES` のキーの並びと一致する |
+| 全てのフォームにURLクエリが対応づけられている | GETリクエスト | 21個のラジオボタンの並びが `SEARCH_FORM_QUERIES` のキーの並びと一致する |
 | 真偽値のフィルタの不正な値 | `?is_lack=foo` | 「未完成」のフォームが表示され、「指定なし」のラジオボタンが選択される |
 | mediatypesのURLクエリ | `?mediatypes=youtube,nicovideo,unknown` | URLのフォームが表示され、YouTube・ニコニコ動画のチェックボックスのみ選択される（存在しないメディアは無視） |
 | mediatypes未指定 | URLクエリなし | メディアのチェックボックスは選択されない |
@@ -924,9 +926,9 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 全て指定なしにした選択を保存（#423） | `is_saved_select=on`, `search_categorys=arrange` (cookie), `POST {categorys=""}` | `search_categorys` cookieに `""` が保存され、全て指定なし |
 | 保存がoffのカテゴリの選択の変更（#423） | `is_saved_select=off`, `POST {categorys="arrange"}` | `search_categorys` cookieは保存されない |
 | 並び替え等の変更（#423） | `is_saved_select=on`, `search_categorys=~arrange` (cookie), `POST {sort="-view"}` | `search_categorys` cookieは保存されず、アレンジの「以外」が選択される |
-| 検索フォームの初期表示（URLクエリ指定） | `?title=テスト` `?mediatypes=youtube` `?categorys=arrange` `?view_gte=100` `?is_subeana=xx` `?jokerange=off` `?is_original=True` `?is_inst=True` `?is_questionable=True` `?is_special=True` `?is_collab=True` `?is_lack=True` `?sort=-view` など | URLクエリを含むフォーム（title/url/category/youtube/subeana/joke/original/inst/questionable/special/collab/lack/sortなど）が表示される |
+| 検索フォームの初期表示（URLクエリ指定） | `?title=テスト` `?mediatypes=youtube` `?categorys=arrange` `?view_gte=100` `?is_subeana=xx` `?jokerange=off` `?is_original=True` `?is_inst=True` `?is_questionable=True` `?is_special=True` `?is_collab=True` `?is_on_timeline=False` `?is_lack=True` `?sort=-view` など | URLクエリを含むフォーム（title/url/category/youtube/subeana/joke/original/inst/questionable/special/collab/timeline/lack/sortなど）が表示される |
 | 検索フォームの初期表示（複数指定） | `?is_lack=True&keyword=テスト` / `?title=テスト&sort=-view` / `?title=テスト&view_gte=100` / `?view_gte=100&lyrics=テスト` | ラジオボタンの並び順で先の "keyword" / "sort" / "youtube" / "lyrics" が表示される |
-| ラジオボタンの並び順 | GETリクエスト | よく利用するため、先頭からキーワード・並び替え・歌詞・YouTubeの順に並ぶ（全20個。プレラは#1064で追加） |
+| ラジオボタンの並び順 | GETリクエスト | よく利用するため、先頭からキーワード・並び替え・歌詞・YouTubeの順に並ぶ（全21個。プレラは#1064、年表掲載は#1336で追加） |
 | プレラのフォーム（#1064） | 2021年・2024年（2件）・2025年の日付のプレラと、日付が無いプレラが登録されている | プレラのラジオボタン（`fas fa-angle-double-right` のアイコン）と、`<select id="prush" name="prush">` の選択肢が表示される。選択肢は「指定なし」（値は空）と、プレラの日付（`Prush.date`）の新しい順に並べ、年ごとの `<optgroup>`（「2025年」「2024年」「2021年」、日付が無いものは最後の「年が不明」）に分けたプレラの名前。`select` の値も `search_form.js` の `FORM_QUERIES` でクエリに入る。年のグループのラベルは太字にせず灰色（`search_form.css`）にする（ブラウザでの確認はPlaywright） |
 | `prush` のURLクエリ（#1064） | `?prush=年末プレラ５`（曲ページのタグのリンク） | プレラのフォームを表示し、「年末プレラ５」の選択肢を選択した状態にする（`selected_prush`。テキストの入力欄ではないため `TEXT_FORMS` には含めない） |
 | 検索フォームの初期表示（空の値） | `?title=` | "keyword" が表示される |
@@ -1559,6 +1561,9 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | `is_special=True` の絞り込み（#939） | `is_special=True` の曲と通常の曲が存在 | スペシャルデザインの曲のカードのみが返される |
 | `is_collab=True` / `False`（#943） | GETリクエスト | 「合作が有効です」が含まれる |
 | `is_collab=True` の絞り込み（#943） | 作者2人の曲と通常の曲が存在 | 合作の曲のカードのみが返される |
+| `is_on_timeline=True` / `False`（#1336） | GETリクエスト | 「年表掲載が有効です」「すべあな界隈曲を表示しています」が含まれる |
+| `is_on_timeline` の指定なし（#1336） | `is_subeana=True` | 「すべあな界隈曲を表示しています」が含まれない |
+| `is_on_timeline=True` の絞り込み（#1336） | 年表に載っている曲（`SongTimeline`あり）と通常の曲が存在 | 年表に載っている曲のカードのみが返される |
 | `imitate` の指定（#1241） | `imitate=<曲ID>` | 「模倣元が有効です」が含まれる |
 | `categorys` の絞り込み（#423） | カテゴリが曲・アレンジ・音MADの曲が存在、`categorys=arrange,otomad` | 「カテゴリが有効です」「3件中2件ヒットしました」が含まれ、アレンジ・音MADの曲のカードのみが返される |
 | `categorys` の「以外」（#423） | カテゴリが曲・アレンジの曲が存在、`categorys=~song` | 「カテゴリが有効です」「2件中1件ヒットしました」が含まれ、アレンジの曲のカードのみが返される |
@@ -1838,6 +1843,7 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | `is_lack=False`（#970） | URLあり・歌詞ありの曲とURLなしの曲が存在、`?is_lack=False` | 未完成の曲（URLなし）が除外される |
 | `is_special=True`（#939） | スペシャルデザインの曲と通常の曲が存在、`?is_special=True` | スペシャルデザインの曲のみ返される |
 | `is_collab=True`（#943） | 作者2人の曲と作者1人の曲が存在、`?is_collab=True` | 合作の曲のみ返される |
+| `is_on_timeline=True`（#1336） | 年表に載っている曲と載っていない曲が存在、`?is_on_timeline=True` | 年表に載っている曲のみ返される |
 | `categorys`（#423） | カテゴリがアレンジ・ネタ動画・曲の曲が存在、`?categorys=arrange,meme` | アレンジ・ネタ動画の曲のみ返される（`mediatypes` と同様にカンマ区切りで複数指定できる） |
 | `categorys` の「以外」（#423） | カテゴリがアレンジ・ネタ動画・曲の曲が存在、`?categorys=~song,~meme` | 先頭に~を付けたカテゴリの曲を除き、アレンジの曲のみ返される |
 | レスポンスの `category`（#423） | `?categorys=song` | 各曲に `category` が含まれる |
@@ -2232,6 +2238,18 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | is_collab=False | `{"is_collab": "False"}` / `"false"` | 合作の曲が除外される |
 | is_collab指定なし | `{}` | 全ての曲が返される |
 | authorフィルタとの組み合わせ | `{"is_collab": "True", "author": "合作検索作者"}` | 2人の作者の両方にヒットしても合作の曲が重複せず1件だけ返される |
+
+#### 10-7-1. is_on_timelineフィルター（指定した場合はis_subeanaを強制的にTrueにする、#1336）
+
+年表に載っている（`SongTimeline`がある）曲と載っていない曲が、それぞれ`is_subeana=True`/`False`で1件ずつ存在するシナリオで検証する。
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| is_on_timeline=True | `{"is_on_timeline": "True"}` / `"true"` | 年表に載っているすべあな界隈曲のみ返される |
+| is_on_timeline=False | `{"is_on_timeline": "False"}` / `"false"` | 年表に載っていないすべあな界隈曲のみ返される |
+| is_subeana=Falseとの同時指定 | `{"is_on_timeline": "True"}`または`"False"` + `{"is_subeana": "False"}` | `is_subeana`の指定は無視され、すべあな界隈曲のみ返される |
+| 指定なし・不正な値 | `{}` / `{"is_on_timeline": ""}` / `"abc"` + `{"is_subeana": "False"}` | `is_subeana`の指定どおりに絞り込まれる |
+| querysetを作り直すフィルタとの組み合わせ | `{"is_on_timeline": "True", "keyword": "年表"}` | 年表に載っているすべあな界隈曲のみ返される |
 
 #### 10-8. 模倣元の数・模倣曲の数のソート（#542）
 

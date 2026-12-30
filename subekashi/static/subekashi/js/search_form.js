@@ -283,8 +283,8 @@ function isFilteredForm(formEle) {
     return formEle.value !== "";
 }
 
-// YouTube関連のフィルタ/並び替えによって自動で適用されるフィルタの案内を表示する
-// 判定はlib/song_filterset.pyのSongFilter.qs・lib/query_utils.pyのhas_*_filter_or_sort / has_upload_time_sortと揃える
+// YouTube関連のフィルタ/並び替えや年表掲載のフィルタによって自動で適用されるフィルタの案内を表示する
+// 判定はlib/song_filterset.pyのSongFilter.qs・filter_queryset、lib/query_utils.pyのhas_*_filter_or_sort / has_upload_time_sortと揃える
 function renderOverrideInfos(query) {
     // YouTube関連のフィルタ・並び替え（lib/query_utils.pyのYOUTUBE_FILTERS・YOUTUBE_SORTS）
     const youtubeQueries = JSON.parse(document.getElementById("youtube-queries").textContent);
@@ -294,6 +294,9 @@ function renderOverrideInfos(query) {
         "view": ("view_lte" in query || ["view", "-view"].includes(sort)) && !("view_gte" in query),
         "like": ("like_lte" in query || ["like", "-like"].includes(sort)) && !("like_gte" in query),
         "upload-time": ["upload_time", "-upload_time"].includes(sort),
+        // 年表掲載のフィルタはすべあな界隈曲に絞り込むため、年表掲載と界隈曲の種類の両方のフォームで案内する
+        "timeline": "is_on_timeline" in query,
+        "subeana": "is_on_timeline" in query,
     };
 
     for (const [name, isOverridden] of Object.entries(overrides)) {
