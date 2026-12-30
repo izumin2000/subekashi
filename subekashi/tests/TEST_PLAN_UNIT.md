@@ -562,7 +562,7 @@ A -`past`-> B -`spell`-> C -`abbr`-> D とつながり、DとEは`another`での
 | `is_subeana=False` の曲 | `is_original=False`, `is_subeana=False` | 結果に含まれない |
 | `is_questionable=True` かつURLなし・削除されていない曲 | `is_questionable=True`, `is_deleted=False`, SongLink なし | 結果に含まれる（URLなし条件は `is_questionable` を問わない） |
 | `is_questionable=True` かつ歌詞なし/模倣なし等の曲 | `is_questionable=True`, URLあり、歌詞なし等 | 結果に含まれない（歌詞なし・模倣なし条件は `is_questionable=False` が必須） |
-| カテゴリが曲以外で歌詞なしの曲（#423） | `category="arrange"`, `is_inst=False`, `lyrics=""`, URLあり, `is_original=True` | 結果に含まれない（歌詞なし条件は `category="song"` が必須。歌詞を入力するのは曲の場合のみ） |
+| カテゴリが曲以外で歌詞なしの曲（#423） | `category="arrange"`, `is_inst=False`, `lyrics=""`, URLあり, `is_original=True` | 結果に含まれない（歌詞なし条件は `category="song"` が必須。歌詞の入力が必要なのは曲の場合のみ） |
 | カテゴリが曲以外で模倣元なしの曲（#1326） | 曲以外の全カテゴリ（`SONG_CATEGORIES`）、`is_original=False`, `is_subeana=True`, `imitates`なし, URLあり, 歌詞なし | 結果に含まれない。`exclude()`の結果に含まれる（模倣元なし条件は `category="song"` が必須。模倣元を登録するのは曲の場合のみ） |
 | カテゴリが曲以外でURLなしの曲（#1326） | `category="offv"`, `is_deleted=False`, SongLink なし | 結果に含まれる（URLなし条件はカテゴリを問わない） |
 | ユーザーが削除した曲だけを模倣する曲（#1239） | 模倣元が`is_removed=True`の曲のみ、URL・歌詞あり | 結果に含まれる（削除した曲は模倣元として数えない）。`exclude()`の結果には含まれない |
@@ -1058,7 +1058,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: is_questionable時に歌詞・模倣・下書き・オリジナル模倣が強制的に空/OFF | `is_questionable=True`, `lyrics="..."`, `imitate="<id>"`, `is_draft=True`, `is_original=True` | 保存されたSongの `lyrics=""`、`imitates`が空、`is_draft=False`、`is_original=False`、`is_questionable=True` |
 | POST: is_questionable時も非公開/削除済み・ネタ曲・インスト・すべあな界隈曲は保存される | `is_questionable=True`, `is_deleted=True`, `is_joke=True`, `is_inst=True`, `is_subeana=True` | 各フラグがそれぞれ `True` のまま保存される |
 | GET: カテゴリの選択欄（#423） | `category="medley"` の曲 | `<select id="category" name="category">` が表示され、メドレーの選択肢のみ `selected` |
-| GET: 歌詞の入力欄（#423） | GETリクエスト | 歌詞の `.form-col` に `data-hide-if-not-song` が付く（カテゴリが曲以外のときに `song_edit.js` で非表示にする） |
+| GET: 歌詞の入力欄（#1361） | カテゴリが曲以外（`category="medley"`）の曲にGETリクエスト | 歌詞の `.form-col` に付く非表示の属性は `data-hide-if-questionable` だけ（カテゴリでは非表示にしない） |
 | GET: 模倣元の入力欄（#1241） | GETリクエスト | `#imitate-label` が「模倣元」・模倣元のアイコン（`fas fa-sitemap imitate`）で表示され、原曲以外の曲を検索する欄の補足（`#imitate-sub`）が「もしくは原曲以外から選択」と表示される |
 | GET: 重複を許可するURLの入力欄（#1285） | GETリクエスト | `<input type="hidden" id="allow-dup-url" name="allow_dup_url">` が1つある |
 | GET: `allow_dup_url`を付けて開いても重複を許可しない（#1285） | 別の曲に紐付くSongLinkのURLを`allow_dup_url`に付けてGET | HTTP 200、SongLinkは`allow_dup=False`のまま、Historyは作らず、Discordに通知しない |
@@ -1074,7 +1074,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: カテゴリを送らない（#423） | `category="offv"` の曲に `category` なしで送信 | 302、`category == "offv"` のまま（カテゴリの選択欄がない古いページから送信された場合に変えない） |
 | POST: プレラは変えられない（#1064） | プレラ「年末プレラ５」の曲に `prush=晩夏プレラ6` を付けて送信 | 302、タイトルは変わり、`prush` は「年末プレラ５」のまま（編集してもプレラは消えない） |
 | POST: 不正なカテゴリ（#423） | `category="joke"` | HTTP 200、`"カテゴリが不正です。"` のエラー、カテゴリは変わらない |
-| POST: カテゴリが曲以外でも歌詞は保存（#423） | `category="medley"`, `lyrics="歌詞"` | 302、`lyrics == "歌詞"`（歌詞の入力欄は非表示にするだけで消さない） |
+| POST: カテゴリが曲以外でも歌詞は保存（#1361） | `category="medley"`, `lyrics="歌詞"` | 302、`lyrics == "歌詞"` |
 | POST: 作者名が`Author.name`のmax_length超（#1085） | `authors`がmax_length+1文字 | HTTP 200、"作者名" を含むエラー |
 | POST: 作者名がpast別名と一致し統一した名義へ正規化される（#1029、#1137） | `authors=`past別名のname | 保存後、redirect先URLに`name_unified=1`が付与される |
 | POST: 正規化が発生しない | `authors=`通常の作者名 | redirect先URLに`name_unified`は付与されない |
