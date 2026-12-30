@@ -148,7 +148,7 @@ def filter_by_lack():
         (Q(is_deleted=False) & ~Exists(any_links)) |
         # 模倣元を登録するのはカテゴリが曲の場合のみ（#1326）
         (Q(is_questionable=False, is_original=False, is_subeana=True, category="song") & ~Exists(live_imitates) & ~Exists(has_author_1)) |
-        # 歌詞を入力するのはカテゴリが曲の場合のみ（#423）
+        # 歌詞の入力が必要なのはカテゴリが曲の場合のみ（#423）
         Q(is_questionable=False, is_inst=False, lyrics="", category="song")
     )
 

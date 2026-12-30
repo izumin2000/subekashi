@@ -59,7 +59,7 @@
             <div id="imitate-list"></div>
             <input type="text" id="imitate" name="imitate" value="{% for s in song.imitates.all %}{{ s.id }}{% if not forloop.last %},{% endif %}{% endfor %}" hidden>
         </div>
-        <div class="form-col" data-hide-if-questionable data-hide-if-not-song>
+        <div class="form-col" data-hide-if-questionable>
             <label for="lyrics"><i class="fas fa-align-center"></i><span class="icon-p-big">歌詞</span><i class="fas fa-info-circle" data-tutorial="lyrics"></i></label>
             <textarea id="lyrics" name="lyrics" maxlength="10000">{{ song.lyrics }}</textarea>
         </div>

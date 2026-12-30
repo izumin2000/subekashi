@@ -398,18 +398,16 @@ songEditInfoUrlEle.addEventListener('click', (event) => {
     checkUrlForm();
 });
 
-// 界隈曲?チェック時タイトル/作者/URL以外のフォームを、カテゴリが曲以外のとき歌詞を非表示にする
+// 界隈曲?チェック時タイトル/作者/URL以外のフォームを非表示にする
 function updateFormVisibility() {
     const isQuestionable = document.getElementById('is-questionable').checked;
-    const isSong = categoryEle.value === "song";
-    document.querySelectorAll('[data-hide-if-questionable], [data-hide-if-not-song]').forEach(el => {
-        const isHidden = (isQuestionable && el.hasAttribute('data-hide-if-questionable')) || (!isSong && el.hasAttribute('data-hide-if-not-song'));
-        el.style.display = isHidden ? 'none' : '';
+    document.querySelectorAll('[data-hide-if-questionable]').forEach(el => {
+        el.style.display = isQuestionable ? 'none' : '';
     });
     checkButton();
 }
 document.getElementById('is-questionable').addEventListener('change', updateFormVisibility);
-categoryEle.addEventListener('change', updateFormVisibility);
+categoryEle.addEventListener('change', checkButton);
 
 // 登録ボタン
 function checkButton() {
@@ -444,7 +442,7 @@ function checkButton() {
             is_lack = true;
         }
 
-        // 歌詞の未完成（歌詞を入力するのはカテゴリが曲の場合のみ）
+        // 歌詞の未完成（歌詞の入力が必要なのはカテゴリが曲の場合のみ）
         if (!document.getElementById("is-inst").checked && (lyricsEle.value == "") && (categoryEle.value === "song")) {
             message += "<li>「インスト」にチェックをつけるか、歌詞を入力してください。</li>"
             is_lack = true;

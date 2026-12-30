@@ -2025,10 +2025,11 @@ class SongEditViewTest(TestCase):
         self.assertIn('<select id="category" name="category">', content)
         self.assertEqual(re.findall(r'<option value="(\w+)" selected>', content), ["medley"])
 
-    def test_get_lyrics_is_hidden_if_not_song(self):
-        """#423: 歌詞の入力欄は、カテゴリが曲以外のときにJS（song_edit.js）で非表示にする対象であること"""
+    def test_get_lyrics_is_not_hidden_by_category(self):
+        """#1361: カテゴリが曲以外でも歌詞を入力できるよう、歌詞の入力欄は界隈曲?のとき以外は非表示にしないこと"""
+        Song.objects.filter(pk=self.song.pk).update(category="medley")
         content = self.client.get(reverse("subekashi:song_edit", args=[self.song.id])).content.decode()
-        self.assertRegex(content, r'<div class="form-col" data-hide-if-questionable data-hide-if-not-song>\s*<label for="lyrics">')
+        self.assertRegex(content, r'<div class="form-col" data-hide-if-questionable>\s*<label for="lyrics">')
 
     def test_get_imitate_label_is_imitate_source(self):
         """#1241: 模倣の入力欄は編集する曲の模倣元を登録するため、「模倣元」と模倣元のアイコンで表示し、原曲以外の曲を検索する欄を「模倣曲」と表記しないこと"""
@@ -2277,7 +2278,7 @@ class SongEditViewTest(TestCase):
         self.assertEqual(self.song.category, "song")
 
     def test_post_non_song_category_keeps_lyrics(self):
-        """#423: カテゴリが曲以外の場合、歌詞の入力欄は非表示にするだけで、送信された歌詞はそのまま保存すること"""
+        """#1361: カテゴリが曲以外の場合も、送信された歌詞はそのまま保存すること"""
         response = self.client.post(
             reverse("subekashi:song_edit", args=[self.song.id]),
             {"title": "編集テスト曲", "authors": "編集テスト作者", "url": "", "lyrics": "歌詞", "category": "medley"},

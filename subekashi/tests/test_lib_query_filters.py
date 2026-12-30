@@ -593,7 +593,7 @@ class FilterByLackTest(TestCase):
         self.assertNotIn(song, qs)
 
     def test_non_song_category_without_lyrics_is_not_lack(self):
-        # #423: 歌詞を入力するのはカテゴリが曲の場合のみのため、曲以外は歌詞がなくても条件(C)に該当しない
+        # #423: 歌詞の入力が必要なのはカテゴリが曲の場合のみのため、曲以外は歌詞がなくても条件(C)に該当しない
         # URLあり(条件A除外)・is_original=True(条件B除外)
         song = Song.objects.create(title="アレンジ歌詞なしテスト", category="arrange", is_inst=False, lyrics="", is_original=True)
         link = SongLink.objects.create(url="https://youtu.be/arrangenolyr01")
