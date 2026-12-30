@@ -2,7 +2,7 @@ from itertools import groupby
 from django.db.models import F
 from django.shortcuts import render
 from django.views import View
-from subekashi.constants.constants import ALL_MEDIAS, LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, SORT_CHOICES, SONG_CATEGORIES
+from subekashi.constants.constants import ALL_MEDIAS, DEFAULT_CUSTOM_FORMS, LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, SEARCH_FORMS, SORT_CHOICES, SONG_CATEGORIES
 from subekashi.lib.query_filters import split_categorys
 from subekashi.lib.query_utils import YOUTUBE_FILTERS, YOUTUBE_SORTS
 from subekashi.models import Prush
@@ -56,7 +56,11 @@ SEARCH_FORM_QUERIES = {
     'lack': ['is_lack'],
     'draft': ['is_draft'],
 }
-DEFAULT_SEARCH_FORM = 'keyword'
+# ★タブ。設定画面で選んだフォームをまとめて表示する（#1349）
+CUSTOM_SEARCH_FORM = 'custom'
+CUSTOM_FORMS_COOKIE = 'search_custom_forms'
+# 一番左に並べる★タブを初期表示する
+DEFAULT_SEARCH_FORM = CUSTOM_SEARCH_FORM
 
 # 折りたたまれていないメディアタイプ
 DISPLAY_MEDIA_INDEX = 6
@@ -72,6 +76,16 @@ def get_prush_groups():
     ]
 
 
+# ★タブに表示するフォームを、cookieの値（カンマ区切り）から設定した順に返す。存在しないフォーム・重複は除く
+def parse_custom_forms(value):
+    return list(dict.fromkeys(name for name in value.split(",") if name in SEARCH_FORM_QUERIES))
+
+
+# 設定を保存していない場合は初期の項目を返す。全ての項目を外して保存した場合（空の値）は何も返さない
+def get_custom_forms(cookies):
+    return parse_custom_forms(cookies.get(CUSTOM_FORMS_COOKIE, DEFAULT_CUSTOM_FORMS))
+
+
 # 検索フォームの表示に使うcontextと、URLクエリで変更されcookieに保存する値を返す
 # トップ画面の検索フォーム（TopView）でも使用する。トップ画面では検索の選択肢のcookieを保存しないため、request_dataに空の辞書を渡し、cookieに保存する値は使わない
 def get_search_form_context(request, request_data):
@@ -79,6 +93,9 @@ def get_search_form_context(request, request_data):
         "ALL_MEDIAS": ALL_MEDIAS[:-1],     # 最後の許可されていないURLのドメイン情報は不要
         "display_media_index": DISPLAY_MEDIA_INDEX,
         "SORT_CHOICES": SORT_CHOICES,
+        "SEARCH_FORMS": SEARCH_FORMS,
+        # ★タブの項目を設定していない場合の項目（search_form.js）
+        "default_custom_forms": DEFAULT_CUSTOM_FORMS,
         # 自動で適用されるフィルタの案内に使用する（search_form.js）
         "youtube_queries": {"filters": YOUTUBE_FILTERS, "sorts": YOUTUBE_SORTS},
         # プレラの選択肢（#1064）
@@ -182,6 +199,12 @@ def get_search_form_context(request, request_data):
         (form for form, queries in SEARCH_FORM_QUERIES.items() if any(request_data.get(query) for query in queries)),
         DEFAULT_SEARCH_FORM
     )
+    context["custom_forms"] = get_custom_forms(COOKIES)
+    # hiddenを付けずに表示するフォーム。★タブでは、選んだフォームと★タブ自体の案内を表示する
+    if context["search_form"] == CUSTOM_SEARCH_FORM:
+        context["visible_forms"] = [*context["custom_forms"], CUSTOM_SEARCH_FORM]
+    else:
+        context["visible_forms"] = [context["search_form"]]
 
     return context, cookies_to_set
 

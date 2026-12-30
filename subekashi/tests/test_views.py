@@ -33,7 +33,7 @@ from django.utils import timezone
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from article.models import Article
 from subekashi.forms import AuthorAliasForm
-from subekashi.constants.constants import ALLOW_MEDIAS, HISTORIES_PER_PAGE, LONG_TERM_COOKIE_AGE, SHORT_TERM_COOKIE_AGE, SONG_CATEGORIES, SORT_CHOICES
+from subekashi.constants.constants import ALLOW_MEDIAS, HISTORIES_PER_PAGE, LONG_TERM_COOKIE_AGE, SEARCH_FORMS, SHORT_TERM_COOKIE_AGE, SONG_CATEGORIES, SORT_CHOICES
 from subekashi.lib.ogp import OGP_SALT, OGP_VERSION, load_ogp_token, make_ogp_token, render_ogp_image
 from subekashi.lib.query_utils import YOUTUBE_FILTERS, YOUTUBE_SORTS
 from subekashi.lib.security import encrypt
@@ -328,14 +328,15 @@ class TopViewTest(TestCase):
         self.assertNotContains(response, "subekashi/js/search_form.js")
 
     def test_search_shows_all_forms_when_all(self):
-        """検索の表示設定が「全て表示」(all)の場合、検索画面と同じフォームが表示され、キーワードのフォームが初期表示される（#585）"""
+        """検索の表示設定が「全て表示」(all)の場合、検索画面と同じフォームが表示され、★タブが初期表示される（#585・#1349）"""
         self.client.cookies["is_shown_search"] = "all"
         response = self.client.get(reverse("subekashi:top"))
         form_html = self._get_search_form_html(response)
 
         radios = re.findall(r'id="search-form-radio-(\w+)"', form_html)
-        self.assertEqual(radios, list(SEARCH_FORM_QUERIES))
-        self.assertEqual(re.findall(r'name="search-form" value="(\w+)" checked>', form_html), ["keyword"])
+        self.assertEqual(radios, ["custom", *SEARCH_FORM_QUERIES])
+        self.assertEqual(re.findall(r'name="search-form" value="(\w+)" checked>', form_html), ["custom"])
+        self.assertIn('<div class="search-form" id="search-form-custom" >', form_html)
         self.assertIn('<div class="search-form" id="search-form-keyword" >', form_html)
         self.assertIn('<div class="search-form" id="search-form-title" hidden>', form_html)
         self.assertIn('<input type="text" id="keyword" name="keyword" placeholder="タイトル・作者・歌詞・URL" value="">', form_html)
@@ -424,7 +425,7 @@ class TopViewTest(TestCase):
         response = self.client.get(reverse("subekashi:top"), query)
         form_html = self._get_search_form_html(response)
 
-        self.assertEqual(response.context["search_form"], "keyword")
+        self.assertEqual(response.context["search_form"], "custom")
         self.assertEqual(re.findall(r'name="sort" value="([^"]*)" checked>', form_html), ["-post_time"])
         self.assertEqual(re.findall(r'name="is_lack" value="([^"]*)"[^>]*checked>', form_html), [""])
         self.assertEqual(re.findall(r'id="media-[^"]+" checked>', form_html), [])
@@ -459,6 +460,14 @@ class TopViewTest(TestCase):
 
                 self.assertEqual(top_checked, songs_checked)
                 self.assertEqual(len(top_checked), 12)
+
+    def test_all_search_reflects_custom_forms_cookie(self):
+        """「全て表示」の場合、★タブには検索画面と同じく設定画面で選んだフォームが表示される（#1349）"""
+        self.client.cookies["is_shown_search"] = "all"
+        self.client.cookies["search_custom_forms"] = "sort,keyword"
+        form_html = self._get_search_form_html(self.client.get(reverse("subekashi:top")))
+
+        self.assertEqual(re.findall(r'<div class="search-form" id="search-form-(\w+)" >', form_html), ["keyword", "sort", "custom"])
 
     def test_search_with_invalid_cookie_is_keyword_only(self):
         """検索の表示設定のcookieが不正な値の場合、キーワードのみの検索フォームが表示される（#585）"""
@@ -776,18 +785,71 @@ class SongsViewTest(TestCase):
         self.assertEqual(response.context["songrange"], "subeana")
         self.assertEqual(response.context["jokerange"], "off")
 
-    def test_search_form_defaults_to_keyword(self):
-        """URLクエリがない場合はキーワードのフォームが表示されること"""
+    def test_search_form_defaults_to_custom(self):
+        """URLクエリがない場合は一番左の★タブが表示されること（#1349）"""
         response = self.client.get(reverse("subekashi:songs"))
-        self.assertEqual(response.context["search_form"], "keyword")
-        self.assertContains(response, '<input type="radio" id="search-form-radio-keyword" name="search-form" value="keyword" checked>')
+        self.assertEqual(response.context["search_form"], "custom")
+        self.assertContains(response, '<input type="radio" id="search-form-radio-custom" name="search-form" value="custom" checked>')
+        self.assertContains(response, '<label for="search-form-radio-custom"><i class="fas fa-star"></i><span class="icon-p-big">カスタマイズ</span></label>')
+        self.assertContains(response, '<div class="search-form" id="search-form-custom" >')
         self.assertContains(response, '<div class="search-form" id="search-form-keyword" >')
         self.assertContains(response, '<div class="search-form" id="search-form-title" hidden>')
+
+    def _get_visible_search_forms(self, response):
+        return re.findall(r'<div class="search-form" id="search-form-(\w+)" >', response.content.decode())
+
+    def test_custom_tab_shows_keyword_by_default(self):
+        """★タブの項目を設定していない場合は、キーワードのフォームを表示すること（#1349）"""
+        response = self.client.get(reverse("subekashi:songs"))
+
+        self.assertEqual(response.context["custom_forms"], ["keyword"])
+        self.assertEqual(self._get_visible_search_forms(response), ["keyword", "custom"])
+        self.assertContains(response, '<p class="info" id="custom-empty-info" hidden>')
+        self.assertContains(response, '<script id="default-custom-forms" type="application/json">"keyword"</script>')
+
+    def test_custom_tab_without_forms_shows_only_guide(self):
+        """★タブの項目を全て外して保存した場合は、フォームを表示せず、設定画面への案内とリンクを表示すること（#1349）"""
+        self.client.cookies["search_custom_forms"] = ""
+        response = self.client.get(reverse("subekashi:songs"))
+
+        self.assertEqual(response.context["custom_forms"], [])
+        self.assertEqual(self._get_visible_search_forms(response), ["custom"])
+        self.assertContains(response, '<p class="info" id="custom-empty-info" >')
+        self.assertContains(response, f'<a href="{reverse("subekashi:setting")}#search_custom_forms" id="custom-form-edit">')
+
+    def test_custom_tab_shows_selected_forms(self):
+        """★タブには、cookieに保存した項目のフォームを表示すること。存在しない項目と重複は除き、順番はsearch_form.jsで並べるため保存した順で返すこと（#1349）"""
+        self.client.cookies["search_custom_forms"] = "sort,keyword,unknown,custom,sort"
+        response = self.client.get(reverse("subekashi:songs"))
+
+        self.assertEqual(response.context["custom_forms"], ["sort", "keyword"])
+        self.assertEqual(self._get_visible_search_forms(response), ["keyword", "sort", "custom"])
+        self.assertContains(response, '<p class="info" id="custom-empty-info" hidden>')
+
+    def test_custom_forms_do_not_affect_form_selected_by_query(self):
+        """URLクエリで項目が指定された場合は、★タブの項目を設定していても指定された項目のフォームのみを表示すること（#1349）"""
+        self.client.cookies["search_custom_forms"] = "sort,keyword"
+        response = self.client.get(reverse("subekashi:songs"), {"title": "テスト"})
+
+        self.assertEqual(response.context["search_form"], "title")
+        self.assertEqual(self._get_visible_search_forms(response), ["title"])
+
+    def test_custom_forms_are_used_when_saved_select_is_off(self):
+        """★タブの項目は設定画面の設定のため、検索の選択肢の保存がoffでも使うこと（#1349）"""
+        self.client.cookies["is_saved_select"] = "off"
+        self.client.cookies["search_custom_forms"] = "lyrics"
+        response = self.client.get(reverse("subekashi:songs"))
+
+        self.assertEqual(self._get_visible_search_forms(response), ["lyrics", "custom"])
+
+    def test_search_forms_match_queries(self):
+        """ラジオボタンと設定画面に使うSEARCH_FORMSは、URLクエリを対応づけるSEARCH_FORM_QUERIESと同じ項目・順番であること（#1349）"""
+        self.assertEqual([form["value"] for form in SEARCH_FORMS], list(SEARCH_FORM_QUERIES))
 
     def test_search_form_selected_by_query(self):
         """URLクエリで指定されたフィルタを含むフォームが表示され、そのラジオボタンのみが選択されること"""
         cases = [
-            ({}, "keyword"),
+            ({}, "custom"),
             ({"keyword": "テスト"}, "keyword"),
             ({"title": "テスト"}, "title"),
             ({"author": "テスト"}, "author"),
@@ -825,7 +887,8 @@ class SongsViewTest(TestCase):
         """全てのフォームのラジオボタンに、初期表示するためのURLクエリが対応づけられていること"""
         content = self.client.get(reverse("subekashi:songs")).content.decode()
         radios = re.findall(r'id="search-form-radio-(\w+)"', content)
-        self.assertEqual(radios, list(SEARCH_FORM_QUERIES))
+        # ★タブはURLクエリが無い場合の初期表示のため、対応するURLクエリは無い
+        self.assertEqual(radios, ["custom", *SEARCH_FORM_QUERIES])
 
     def test_invalid_bool_value_selects_default_radio(self):
         """真偽値のフィルタに不正な値を指定した場合は、そのフォームを表示し「指定なし」が選択されること"""
@@ -910,7 +973,7 @@ class SongsViewTest(TestCase):
         response = self.client.get(reverse("subekashi:songs"))
         self.assertEqual(self._get_category_selection(response), {"arrange": "True", "meme": "False"})
         # 保存した選択を表示しただけでは、表示するフォームは切り替えない（並び替え等の保存した選択と同じ）
-        self.assertEqual(response.context["search_form"], "keyword")
+        self.assertEqual(response.context["search_form"], "custom")
 
     def test_saved_categorys_cookie_ignored_when_saved_select_is_off(self):
         """#423: 検索の選択肢の保存がoffの場合、保存したカテゴリの選択は使わないこと"""
@@ -969,16 +1032,16 @@ class SongsViewTest(TestCase):
                 self.assertEqual(response.context["search_form"], expected)
 
     def test_search_form_radio_order(self):
-        """よく利用するフォームを先頭に、キーワード・並び替え・歌詞・YouTubeの順でラジオボタンが並ぶこと"""
+        """★タブ、続けてよく利用するキーワード・並び替え・歌詞・YouTubeの順でラジオボタンが並ぶこと（#1349）"""
         response = self.client.get(reverse("subekashi:songs"))
         radios = re.findall(r'id="search-form-radio-(\w+)"', response.content.decode())
-        self.assertEqual(radios[:4], ["keyword", "sort", "lyrics", "youtube"])
-        self.assertEqual(len(radios), 21)
+        self.assertEqual(radios[:5], ["custom", "keyword", "sort", "lyrics", "youtube"])
+        self.assertEqual(len(radios), 22)
 
     def test_search_form_ignores_empty_query(self):
         """値が空のURLクエリではフォームが切り替わらないこと"""
         response = self.client.get(reverse("subekashi:songs"), {"title": ""})
-        self.assertEqual(response.context["search_form"], "keyword")
+        self.assertEqual(response.context["search_form"], "custom")
 
     def test_default_radio_has_data_default(self):
         """フィルタバッジはdata-defaultのラジオボタンをデフォルト値として判定するため、各フィルタでデフォルト値（指定なし）のラジオボタンにのみdata-defaultが付くこと"""
@@ -7511,6 +7574,35 @@ class SettingViewTest(TestCase):
         self.assertContains(response, '<label>検索の選択肢の保存<i class="fas fa-info-circle" data-tutorial="select"></i></label>')
         self.assertContains(response, 'data-tutorial="select"', count=1)
 
+    def _get_custom_form_items(self, response):
+        return [(form["value"], form["checked"]) for form in response.context["custom_form_items"]]
+
+    def test_custom_forms_check_only_keyword_by_default(self):
+        """★タブの項目は、cookieが無い場合、キーワードのみを選択する（#1349）"""
+        response = self.client.get(reverse("subekashi:setting"))
+
+        others = [(form["value"], False) for form in SEARCH_FORMS if form["value"] != "keyword"]
+        self.assertEqual(self._get_custom_form_items(response), [("keyword", True), *others])
+        self.assertContains(response, '<div id="search_custom_forms">')
+        self.assertContains(response, '<input type="checkbox" id="custom-form-keyword" checked>')
+        self.assertContains(response, '<input type="checkbox" id="custom-form-sort" >')
+
+    def test_custom_forms_are_unchecked_when_saved_empty(self):
+        """★タブの項目を全て外して保存した場合は、全ての項目を検索画面と同じ順で未選択にする（#1349）"""
+        self.client.cookies["search_custom_forms"] = ""
+        response = self.client.get(reverse("subekashi:setting"))
+
+        self.assertEqual(self._get_custom_form_items(response), [(form["value"], False) for form in SEARCH_FORMS])
+
+    def test_custom_forms_reflect_cookie(self):
+        """★タブの項目は、選んだ項目を保存した順で上に並べて選択し、残りの項目を検索画面と同じ順で後ろに並べる（#1349）"""
+        self.client.cookies["search_custom_forms"] = "draft,sort,unknown"
+        response = self.client.get(reverse("subekashi:setting"))
+
+        others = [(form["value"], False) for form in SEARCH_FORMS if form["value"] not in ["draft", "sort"]]
+        self.assertEqual(self._get_custom_form_items(response), [("draft", True), ("sort", True), *others])
+        self.assertContains(response, '<input type="checkbox" id="custom-form-draft" checked>')
+
     def test_google_preferred_source_link(self):
         """Google検索のセクションに、当サイトをGoogleの優先するソースに追加するページへのリンクが新しいタブで開くように表示される（#1151）"""
         response = self.client.get(reverse("subekashi:setting"))
@@ -7562,6 +7654,32 @@ class SaveSettingsViewTest(TestCase):
         response = self.client.get(reverse("subekashi:songs"))
 
         self.assertContains(response, '<div class="radio-group" id="search-form-radios">')
+
+    def test_custom_forms_is_saved(self):
+        """★タブの項目は、順番のままカンマ区切りでcookieに保存される。全て外した場合は空で保存される（#1349）"""
+        for value in ["sort,keyword", "draft", ""]:
+            with self.subTest(value=value):
+                response = self._post({"search_custom_forms": value})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.cookies["search_custom_forms"].value, value)
+                self.assertEqual(response.cookies["search_custom_forms"]["max-age"], LONG_TERM_COOKIE_AGE)
+
+    def test_custom_forms_with_invalid_value_is_not_saved(self):
+        """★タブの項目に、存在しない項目・重複・文字列以外を送信しても、cookieには保存されない（#1349）"""
+        for value in ["unknown", "custom", "keyword,unknown", "keyword,keyword", "keyword,", "<script>", ["keyword"], 1, None]:
+            with self.subTest(value=value):
+                response = self._post({"search_custom_forms": value})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("search_custom_forms", response.cookies)
+
+    def test_saved_custom_forms_is_applied_to_songs(self):
+        """設定画面で保存した★タブの項目が、検索画面の★タブに反映される（#1349）"""
+        self._post({"search_custom_forms": "lyrics,title"})
+        response = self.client.get(reverse("subekashi:songs"))
+
+        self.assertEqual(response.context["custom_forms"], ["lyrics", "title"])
 
     def test_is_shown_search_is_saved(self):
         """トップ画面の検索の表示の設定はcookieに保存される（#585）"""

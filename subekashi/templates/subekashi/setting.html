@@ -46,6 +46,21 @@
         </div>
     {% endfor %}
 
+    <div id="search_custom_forms">
+        <h3>★タブの項目</h3>
+        <p class="setting-note">検索画面の★タブに表示する項目を選べます。チェックした項目は上に移動し、この順番で表示します。</p>
+        <ul>
+            {% for form in custom_form_items %}
+                <li data-value="{{ form.value }}">
+                    <input type="checkbox" id="custom-form-{{ form.value }}" {% if form.checked %}checked{% endif %}>
+                    <label for="custom-form-{{ form.value }}"><i class="{{ form.icon }}"></i><span class="icon-p-big">{{ form.label }}</span></label>
+                    <button type="button" class="custom-form-up" aria-label="{{ form.label }}を上へ"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="custom-form-down" aria-label="{{ form.label }}を下へ"><i class="fas fa-arrow-down"></i></button>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
     <h2>曲画面</h2>
     {% for setting in song_settings %}
         <div class="form-col">
@@ -82,8 +97,14 @@
 
 {% block js %}
 <script defer nonce="{{ csp_nonce }}">
+    const customFormList = document.querySelector('#search_custom_forms ul');
+    // 続けて変更した場合に古い値が後から保存されないよう、前の保存が終わってから次を保存する
+    let customFormsSaving = Promise.resolve();
+
     window.addEventListener('load', function(){
         restoreFormValuesFromCookies();
+        customFormList.addEventListener('change', handleCustomFormChange);
+        customFormList.addEventListener('click', handleCustomFormMove);
 
         // 全てのsetting-inputに変更イベントリスナーを追加
         const settingInputs = document.querySelectorAll('.setting-input');
@@ -109,6 +130,79 @@
                 input.value = cookieValue;
             }
         });
+
+        restoreCustomForms(cookies['search_custom_forms']);
+    }
+
+    // ★タブの項目（#1349）。チェックした項目を上にまとめ、その並び順が★タブの表示順になる
+    function getCustomFormItems() {
+        return Array.from(customFormList.children);
+    }
+
+    function isCheckedItem(itemEle) {
+        return itemEle.querySelector('input').checked;
+    }
+
+    function restoreCustomForms(cookieValue) {
+        if (cookieValue !== undefined) {
+            const formNames = cookieValue.split(',');
+            getCustomFormItems().forEach(itemEle => {
+                itemEle.querySelector('input').checked = formNames.includes(itemEle.dataset.value);
+            });
+            formNames.reverse().forEach(formName => {
+                const itemEle = getCustomFormItems().find(ele => ele.dataset.value === formName);
+                if (itemEle) {
+                    customFormList.prepend(itemEle);
+                }
+            });
+        }
+        updateCustomFormButtons();
+    }
+
+    // 並べ替えはチェックした項目の中でのみできる
+    function updateCustomFormButtons() {
+        const checkedCount = getCustomFormItems().filter(isCheckedItem).length;
+        getCustomFormItems().forEach((itemEle, index) => {
+            itemEle.querySelector('.custom-form-up').disabled = !isCheckedItem(itemEle) || index === 0;
+            itemEle.querySelector('.custom-form-down').disabled = !isCheckedItem(itemEle) || index >= checkedCount - 1;
+        });
+    }
+
+    // チェックした項目はチェックした項目の末尾に、外した項目はその直後に移動する
+    function handleCustomFormChange(e) {
+        const itemEle = e.target.closest('li');
+        const firstUncheckedEle = getCustomFormItems().find(ele => ele !== itemEle && !isCheckedItem(ele));
+        customFormList.insertBefore(itemEle, firstUncheckedEle || null);
+        e.target.focus({ preventScroll: true });
+        updateCustomFormButtons();
+        saveCustomForms();
+    }
+
+    function handleCustomFormMove(e) {
+        const buttonEle = e.target.closest('button');
+        if (!buttonEle) {
+            return;
+        }
+
+        // 押したボタンからフォーカスが外れないよう、押した項目ではなく隣の項目を移動する
+        const itemEle = buttonEle.closest('li');
+        if (buttonEle.classList.contains('custom-form-up')) {
+            itemEle.after(itemEle.previousElementSibling);
+        } else {
+            itemEle.before(itemEle.nextElementSibling);
+        }
+        updateCustomFormButtons();
+
+        // 端まで移動してボタンが押せなくなった場合は、反対向きのボタンを選択する
+        if (buttonEle.disabled) {
+            itemEle.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+        }
+        saveCustomForms();
+    }
+
+    function saveCustomForms() {
+        const value = getCustomFormItems().filter(isCheckedItem).map(ele => ele.dataset.value).join(',');
+        customFormsSaving = customFormsSaving.then(() => saveSingleSetting('search_custom_forms', value));
     }
 
     async function handleInputChange(e) {

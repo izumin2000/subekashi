@@ -7,6 +7,9 @@ var songGuesserController;
 const FORM_QUERIES = '#search-forms input, #search-forms select';
 const CATEGORY_QUERIES = '#search-form-category input[type="radio"]';
 
+// サーバーが表示した順から入れ替わって見えないよう、ページの読み込みを待たずに★タブのフォームを並べる
+arrangeCustomSearchForms();
+
 window.addEventListener('DOMContentLoaded', function () {
     // 画面幅の変更やフォントの読み込みでラジオボタンの行数が変わった場合に、全て表示するボタンの表示と下端のぼかしを更新する
     // ボタンの表示が遅れて切り替わらないよう、loadを待たずに監視する
@@ -24,7 +27,7 @@ window.addEventListener('DOMContentLoaded', function () {
 function initSearchForm(preventScroll = false) {
     restoreFormValuesFromCookies();
     syncSearchForm();
-    focusSearchForm(getSearchFormName(), preventScroll);
+    focusSearchForm(preventScroll);
     document.getElementById("search-form-radios").addEventListener('scroll', updateSearchFormRadiosScrollEnd);
 
     document.querySelectorAll('input[name="search-form"]').forEach((radioEle) => {
@@ -32,7 +35,7 @@ function initSearchForm(preventScroll = false) {
             showSearchForm(radioEle.value);
             // キーボードでラジオボタンを選択している場合は、続けて選択できるようフォーカスを移さない
             if (!radioEle.matches(':focus-visible')) {
-                focusSearchForm(radioEle.value);
+                focusSearchForm();
             }
             setSearchFormRadiosExpanded(false);
             scrollToSearchFormRadio(radioEle.value, "smooth");
@@ -56,10 +59,27 @@ window.addEventListener('pageshow', function (event) {
     }
 });
 
-// 選択されているフォームのラジオボタンの値（テンプレートで必ず1つ選択されるが、選択されていない場合はキーワードとする）
+// 選択されているフォームのラジオボタンの値（テンプレートで必ず1つ選択されるが、選択されていない場合は★タブとする）
 function getSearchFormName() {
     const radioEle = document.querySelector('input[name="search-form"]:checked');
-    return radioEle ? radioEle.value : "keyword";
+    return radioEle ? radioEle.value : "custom";
+}
+
+// ★タブに表示するフォーム（設定画面で選んだ順、#1349）
+function getCustomSearchForms() {
+    // 全ての項目を外して保存した場合（空の値）と区別するため、cookieが無い場合のみ初期の項目にする
+    const defaultForms = JSON.parse(document.getElementById("default-custom-forms").textContent);
+    const formNames = (getCookie()['search_custom_forms'] ?? defaultForms).split(",");
+    return [...new Set(formNames)].filter((formName) => formName !== "custom" && document.getElementById(`search-form-${formName}`));
+}
+
+// ★タブのフォームを設定した順に並べ、並べたフォームを返す
+function arrangeCustomSearchForms() {
+    const formNames = getCustomSearchForms();
+    const customFormEle = document.getElementById("search-form-custom");
+    formNames.forEach((formName) => customFormEle.before(document.getElementById(`search-form-${formName}`)));
+    document.getElementById("custom-empty-info").hidden = formNames.length > 0;
+    return formNames;
 }
 
 // 選択されているラジオボタンのフォームを表示する
@@ -121,10 +141,12 @@ function setFormValue(filter, value) {
     }
 }
 
-// ラジオボタンで選択されたフォームのみを表示する
+// ラジオボタンで選択されたフォームのみを表示する。★タブでは、設定画面で選んだフォームをまとめて表示する
 function showSearchForm(formName) {
+    // 別のタブや戻る前の画面で設定を変更した場合もあるため、★タブを表示するたびにcookieの値で並べる
+    const formNames = formName === "custom" ? [...arrangeCustomSearchForms(), "custom"] : [formName];
     document.querySelectorAll(".search-form").forEach((searchFormEle) => {
-        searchFormEle.hidden = searchFormEle.id !== `search-form-${formName}`;
+        searchFormEle.hidden = !formNames.includes(searchFormEle.id.replace("search-form-", ""));
     });
 }
 
@@ -169,13 +191,14 @@ function scrollToSearchFormRadio(formName, behavior) {
 }
 
 // PCの場合のみ、表示したフォームの最初のテキスト入力欄を選択する
-function focusSearchForm(formName, preventScroll = false) {
+// ★タブでは、下の方の入力欄までスクロールしないよう、一番上のフォームに入力欄がある場合のみ選択する
+function focusSearchForm(preventScroll = false) {
     const isPC = window.innerWidth > 960;
     if (!isPC) {
         return;
     }
 
-    const textEle = document.querySelector(`#search-form-${formName} input[type=text]`);
+    const textEle = document.querySelector('.search-form:not([hidden])')?.querySelector('input[type=text]');
     if (textEle) {
         textEle.focus({ preventScroll });
     }
@@ -308,12 +331,17 @@ function renderOverrideInfos(query) {
 function renderFilterStatus() {
     renderOverrideInfos(formToQuery());
 
-    document.querySelectorAll(".search-form:not(#search-form-sort)").forEach((searchFormEle) => {
+    const customForms = getCustomSearchForms();
+    // ★タブのバッジは、★タブに表示するフォームのいずれかでフィルタが有効な場合に表示する
+    let isCustomFiltered = false;
+    document.querySelectorAll(".search-form:not(#search-form-sort, #search-form-custom)").forEach((searchFormEle) => {
         const isFiltered = Array.from(searchFormEle.querySelectorAll('input, select')).some(isFilteredForm) ||
             Array.from(searchFormEle.querySelectorAll('.override-info')).some((infoEle) => !infoEle.hidden);
         const formName = searchFormEle.id.replace("search-form-", "");
         document.querySelector(`label[for="search-form-radio-${formName}"]`).classList.toggle("filtered", isFiltered);
+        isCustomFiltered = isCustomFiltered || (isFiltered && customForms.includes(formName));
     });
+    document.querySelector('label[for="search-form-radio-custom"]').classList.toggle("filtered", isCustomFiltered);
 }
 
 // queryからURLクエリの文字列に変換 例：{"hoge":1, "isok": true}なら"?hoge=1&isok=True}"

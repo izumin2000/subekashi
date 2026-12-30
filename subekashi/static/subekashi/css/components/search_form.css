@@ -20,6 +20,11 @@
     text-align: center;
 }
 
+/* ★タブでフォームを縦に並べても次のフォームと詰まらないよう、下に余白の無いフォーム（URL・模倣元）にも余白を付ける */
+#search-forms .search-form {
+    margin-bottom: 20px;
+}
+
 /* details iと同じく、クラス指定のあるアイコンの余白より優先度を低くする */
 :where(#search-forms) i {
     margin: 0 10px 0 0;
@@ -27,6 +32,13 @@
 
 :where(#search-forms) .override-info {
     margin-bottom: 20px;
+}
+
+/* ★タブの下の、表示する項目を選ぶ設定画面へのリンク */
+#custom-form-edit {
+    display: inline-block;
+    margin-bottom: 10px;
+    font-size: 16px;
 }
 
 /* ラジオボタンで選ぶフィルタ（.form-colと同じく、左に項目名・右に選択肢を並べる） */
