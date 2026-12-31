@@ -1,3 +1,4 @@
+from django.db.models import prefetch_related_objects
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -64,11 +65,13 @@ class TopView(View):
         jokerange = request.COOKIES.get("jokerange", "off")
 
         songInsL = Song.get_for_range(songrange, jokerange)
+        # 曲カードに表示する作者とリンクは、曲ごとに取得しないようまとめて取得する（#1401）
+        cardInsL = songInsL.prefetch_related('authors', 'links')
 
         # 新着の表示設定
         new_count = int(request.COOKIES.get("is_shown_new", "5"))
         if new_count > 0:
-            context["songInsL"] = songInsL.order_by('-id')[:new_count]
+            context["songInsL"] = cardInsL.order_by('-id')[:new_count]
 
         # 投稿予定の表示設定（YouTubeの投稿日が未来の曲を、投稿日の早い順に表示する、#376）
         upcoming_count = request.COOKIES.get("is_shown_upcoming", "5")
@@ -77,7 +80,7 @@ class TopView(View):
             upcoming_count = "5"
         upcoming_count = int(upcoming_count)
         if upcoming_count > 0:
-            context["upcomingInsL"] = songInsL.filter(upload_time__gt=timezone.now()).order_by('upload_time', 'id')[:upcoming_count]
+            context["upcomingInsL"] = cardInsL.filter(upload_time__gt=timezone.now()).order_by('upload_time', 'id')[:upcoming_count]
 
         # 未完成の表示設定
         lack_count = int(request.COOKIES.get("is_shown_lack", "5"))
@@ -85,6 +88,8 @@ class TopView(View):
             lackInsL = list(songInsL.filter(filter_by_lack()))
             if lackInsL:
                 lackInsL = random.sample(lackInsL, min(lack_count, len(lackInsL)))
+                # 未完成の全曲分を取得しないよう、表示する曲を選んでから取得する
+                prefetch_related_objects(lackInsL, 'authors', 'links')
                 context["lackInsL"] = lackInsL
 
         # 作成された歌詞の表示設定

@@ -69,6 +69,28 @@ class TopViewTest(TestCase):
         response = self.client.get(reverse("subekashi:top"))
         self.assertEqual(response.status_code, 200)
 
+    def test_song_card_queries_do_not_scale_with_song_count(self):
+        # 曲カードの作者とリンクはまとめて取得し、曲が増えてもクエリ数を変えない（#1401）
+        author = Author.objects.create(name="テスト作者")
+
+        # 歌詞が無いため未完成で、投稿日が未来のため投稿予定。新着と合わせて3つの欄に表示される
+        def create_song():
+            song = Song.objects.create(title="テスト曲", upload_time=timezone.now() + timedelta(days=1))
+            song.authors.add(author)
+            SongLink.objects.create(url=f"https://youtu.be/song{song.id:07d}").songs.add(song)
+
+        create_song()
+        with CaptureQueriesContext(connection) as ctx_one_song:
+            self.client.get(reverse("subekashi:top"))
+
+        create_song()
+        create_song()
+        with CaptureQueriesContext(connection) as ctx_many_songs:
+            response = self.client.get(reverse("subekashi:top"))
+
+        self.assertContains(response, '<a class="song-card', count=9)
+        self.assertEqual(len(ctx_one_song.captured_queries), len(ctx_many_songs.captured_queries))
+
     def test_toast_delete_shows_toast(self):
         # 曲を削除した後はトップに遷移し、トーストを表示する（#1239）
         response = self.client.get(reverse("subekashi:top"), {"toast": "delete"})
@@ -3885,6 +3907,22 @@ class AuthorViewTest(TestCase):
     def test_existing_author_returns_200(self):
         response = self.client.get(reverse("subekashi:author", args=[self.author.id]))
         self.assertEqual(response.status_code, 200)
+
+    def test_song_card_queries_do_not_scale_with_song_count(self):
+        # 曲カードの作者とリンクはまとめて取得し、曲が増えてもクエリ数を変えない（#1401）
+        url = reverse("subekashi:author", args=[self.author.id])
+        with CaptureQueriesContext(connection) as ctx_one_song:
+            self.client.get(url)
+
+        for i in range(2):
+            song = Song.objects.create(title=f"追加の曲{i}")
+            song.authors.add(self.author)
+            SongLink.objects.create(url=f"https://youtu.be/song{song.id:07d}").songs.add(song)
+        with CaptureQueriesContext(connection) as ctx_many_songs:
+            response = self.client.get(url)
+
+        self.assertContains(response, '<a class="song-card', count=3)
+        self.assertEqual(len(ctx_one_song.captured_queries), len(ctx_many_songs.captured_queries))
 
     def test_nonexistent_author_returns_404(self):
         response = self.client.get(reverse("subekashi:author", args=[99999]))
