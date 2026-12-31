@@ -734,9 +734,14 @@ A -`past`-> B -`spell`-> C -`abbr`-> D とつながり、DとEは`another`での
 | categoryが空 | `category=""`, `detail="内容"` | `is_valid() == False`、エラーメッセージあり |
 | detailが空 | `category="質問"`, `detail=""` | `is_valid() == False`、エラーメッセージあり |
 | 不正なcategory値 | `category="不正な選択肢"` | `is_valid() == False` |
-| 全ての種類 | `category`が「不具合の報告」「提案」「質問」「その他」 | いずれも `is_valid() == True`（#1239で追加した「削除の取り消し」は、曲のページのボタンで取り消すようにしたため削除した。#1264） |
+| 全ての種類 | `category`が「不具合の報告」「提案」「質問」「曲の限定公開化依頼」「名義の掲載拒否」「その他」、`reply_to="@sample_account"` | いずれも `is_valid() == True`（#1239で追加した「削除の取り消し」は、曲のページのボタンで取り消すようにしたため削除した。#1264） |
 | detailが10000文字丁度 (#1085) | `detail="あ" * 10000` | `is_valid() == True` |
 | detailが10000文字超 (#1085) | `detail="あ" * 10001` | `is_valid() == False` |
+| 依頼の種類は連絡先が必須（#1400） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to`が空・半角空白のみ・全角空白のみ | `is_valid() == False`、`"連絡先を入力してください。"` |
+| それ以外の種類は連絡先が任意（#1400） | `category`が「不具合の報告」「提案」「質問」「その他」、`reply_to`なし | `is_valid() == True`、`cleaned_data["reply_to"] == ""` |
+| 連絡先のメールアドレス（#1400） | 半角・全角・日本語ドメインのメールアドレス、文中や他の連絡先と一緒に書いたもの（任意・必須の両方の種類） | `is_valid() == False`、エラーは`"連絡先にメールアドレスは入力できません。"`だけ（必須の種類でも「入力してください」は重ねない） |
+| 連絡先のアカウント名（#1400） | `@sample_account`、日本語の直後の`@sample.account`、XやMisskeyのURL、`sample#1234` | `is_valid() == True`（`@`を含んでもメールアドレスの形でなければ通す） |
+| 連絡先の文字数（#1400） | 200文字 / 201文字 | 200文字は`is_valid() == True`、201文字は`"連絡先は200文字以内で入力してください。"` |
 
 #### 6-2. `SongDeleteForm`
 
@@ -1115,14 +1120,24 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: IPが違えば別の編集者（#1342） | 別のIPで1回ずつPOST | `Editor`が2件でき、それぞれの`Contact`が別の`Editor`に紐づく |
 | POST: 不正な入力では編集者を作らない（#1342） | `detail` 未入力 | `Editor`は作られない |
 | POST: Discordへの送信に失敗しても紐づく（#1342） | `send_discord`が`False`を返す | `Contact`は保存済みで、`Contact.editor`は紐づいたまま |
-| POST: Discordの通知に管理サイトのURL（#1342） | `send_discord`をモックして正常なPOST | 通知に、種類・詳細・暗号化したIP・`Contact`の変更画面のURL・`Editor`の変更画面のURL（BANする画面）が含まれる |
+| POST: Discordの通知に管理サイトのURL（#1342） | `send_discord`をモックして正常なPOST | 依頼の2種類以外の通知に、種類・詳細・暗号化したIP・`Contact`の変更画面のURL・`Editor`の変更画面のURL（BANする画面）が含まれる。連絡先が無い場合は「連絡先：なし」 |
+| 種類の選択肢と連絡先の欄（#1400） | GETリクエスト | 「不具合の報告」「提案」「質問」「曲の限定公開化依頼」「名義の掲載拒否」「その他」の順に並び、依頼の2つだけに`data-reply-required`がある。`#contact-form`に`input#reply_to`（`maxlength="200"`、`required`なし）がある |
+| クエリで依頼の種類を選んで開く（#1400） | `?category=名義の掲載拒否` | 「名義の掲載拒否」が選択される |
+| POST: 依頼の種類は非公開で保存（#1400） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to=" @sample_account "` | 302。`Contact.reply_to`は前後の空白を除いた値で保存され、`is_private=True` |
+| POST: 依頼の種類のDiscordの通知（#1400） | `category="名義の掲載拒否"` | 通知は、種類・「内容は管理サイトで確認してください」・`Contact`の変更画面のURLだけ。Discordは一般公開しているため、詳細・連絡先・IP・`Editor`の変更画面のURLを含まない |
+| POST: Discordの通知に連絡先を出さない（#1400） | `category="質問"`、`reply_to`あり | `is_private=False`。通知に詳細と「連絡先：あり（管理サイトで確認してください）」が含まれ、連絡先の値は含まれない |
+| POST: 依頼の種類で連絡先が無い（#1400） | `category="名義の掲載拒否"`、`reply_to`なし | HTTP 200、`context["result"]`が「連絡先を入力してください。」。`Contact`・`Editor`は作られず、Discordに送信されない |
+| POST: 連絡先がメールアドレス（#1400） | `reply_to="user@example.com"` | HTTP 200、`context["result"]`が「連絡先にメールアドレスは入力できません。」。`Contact`・`Editor`は作られず、Discordに送信されない |
+| 連絡先は公開しない（#1400） | 連絡先のある回答済みのお問い合わせのGET | ページに連絡先が含まれない |
+| 非公開の問い合わせは表示しない（#1400） | `is_private=True`で回答済みの問い合わせ | ページに詳細・回答が含まれない |
+| 回答が空の問い合わせは表示しない（#1400） | `answer=""`の問い合わせ | ページに詳細が含まれない |
 | `?toast=ok`で開く（#1356） | GET `/contact/?toast=ok` | 「お問い合わせを送信しました。」のトーストが出て、「内部エラーが発生しました。」は含まれない |
 | `?toast=error`で開く（#1356） | GET `/contact/?toast=error` | 「内部エラーが発生しました。」のトーストが出て、「お問い合わせを送信しました。」は含まれない |
 | トーストのクエリが無い（#1356） | GET `/contact/` | どちらのトーストも含まれない |
 | トーストのクエリをURLから消す（#1356） | GET `/contact/?toast=ok` | `deleteToastUrlQuery()`を呼ぶ（トースト表示後の再読み込みで、トーストが再度出ない） |
 | クエリで入力した状態で開く | `?category=提案&detail=...`（曲の編集画面のリンク等） | 種類の「提案」が選択され、詳細に`detail`の値が入る |
 | 種類に「削除の取り消し」が無い（#1264） | GETリクエスト | 「削除の取り消し」が含まれない（削除の取り消しは曲のページのボタンで行う） |
-| 返信一覧の検索欄（#1373） | 回答済み2件・未回答1件の状態でGET | `input#contact-search`（`aria-label`付き）があり、お問い合わせの送信フォーム（`#contact-form`）の外にある。検索のたびに送信フォームの検証が動いたり、検索欄が送信されたりしない |
+| 返信一覧の検索欄（#1373） | 回答済み2件・未回答1件の状態でGET | `input#contact-search`（「キーワード」の`label`付き、`placeholder`なし）があり、お問い合わせの送信フォーム（`#contact-form`）の外にある。検索のたびに送信フォームの検証が動いたり、検索欄が送信されたりしない |
 | 返信一覧の件数（#1373） | 回答済み2件・未回答1件の状態でGET | `#contact-count`が「2件」、`div.contact`が2件（未回答は数えない・表示しない） |
 | 該当なしの文言（#1373） | GETリクエスト | `#contact-empty`が`hidden`で、「該当する返信はありません。」を含む（検索して0件になったときだけJSが表示する） |
 | 検索の対象（#1373） | 回答済みのお問い合わせのGET | 各`div.contact`に`p.detail`と`p.answer`があり、最初は`hidden`ではない（JSがこの2つの文字列を検索対象にする。No・投稿日は対象外） |
@@ -1130,6 +1145,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 検索欄の入力で送信フォームの検証を動かさない（#1373） | `contact.js`の中身 | 検証の`input`イベントは`#contact-form`の中の入力だけに付け、`document.querySelectorAll('input, textarea, select')`では付けない（検索欄に入力すると「選択肢と詳細を入力してください。」が出てしまうため） |
 
 絞り込みの動作（空白区切りのAND検索・全角半角と大文字小文字を区別しない・0件のときの表示・検索欄の×での解除）はJSで行うため、Djangoのテストでは検証できない。Playwrightで開発サーバーの`/contact/`を開いて確認する（#1373）。
+
+連絡先の必須の切り替え（種類を選ぶと`required`と`*`が変わる）、連絡先が空・メールアドレスのときに送信ボタンを無効にして理由を表示することもJSで行うため、同じくPlaywrightで確認する（#1400）。
 
 #### 7-6-1. 管理サイトのお問い合わせ（`ContactAdmin`）（#1342）
 
@@ -1142,6 +1159,9 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 変更画面から編集者の変更画面へ | 編集者のいる問い合わせの変更画面 | HTTP 200。編集者の変更画面（`admin:subekashi_editor_change`）へのリンクがある |
 | 編集者のいない問い合わせの変更画面 | `editor=None`（紐づけ以前の問い合わせ） | HTTP 200。編集者の変更画面へのリンクは無い |
 | 回答しても紐づけは変わらない | `answer`をPOST | HTTP 302。`answer`が保存され、`editor`はそのまま（`editor`は変更画面で読み取り専用） |
+| 変更画面に連絡先を表示（#1400） | 連絡先のある問い合わせの変更画面 | `input#id_reply_to`に連絡先が入っている |
+| 回答を空のまま保存しても公開しない（#1400） | `answer=""`でPOST | HTTP 302。`answer`は空文字になるが、`get_answered()`に含まれない |
+| 非公開の問い合わせは回答しても公開しない（#1400） | `is_private=True`の問い合わせの変更画面を開いて回答 | `is_private`にチェックが入っていて、保存後も`get_answered()`に含まれない |
 
 #### 7-7. `SongDeleteView` (`/songs/<id>/delete/`)
 
@@ -2019,6 +2039,8 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | 編集者を履歴ごとに取得しない | 編集者の違う履歴6件の一覧 | `FROM subekashi_editor`のクエリが実行されない（`select_related`） |
 | 問い合わせ | 回答済み・未回答の問い合わせ | 一覧は回答済みのみ（`id`・`detail`・`post_time`・`answer`）。未回答の個別取得はHTTP 404 |
 | 問い合わせの編集者を返さない（#1342） | `editor`が紐づいた回答済みの問い合わせ | 一覧・個別取得とも`id`・`detail`・`post_time`・`answer`のみで、`editor`を含まない（誰でも読める公開APIから、問い合わせを送った編集者を辿れないようにする） |
+| 非公開・回答が空の問い合わせを返さない（#1400） | `is_private=True`で回答済み、`answer=""`の問い合わせ | 一覧に含まれず、個別取得はHTTP 404 |
+| 問い合わせの連絡先を返さない（#1400） | 連絡先のある回答済みの問い合わせ | 一覧・個別取得とも`id`・`detail`・`post_time`・`answer`のみで、`reply_to`を含まない |
 | 模倣単語 | 個別取得 | `id`・`word`・`hinshi`・`katsuyou`・`candidate` |
 | 模倣単語の絞り込み | `?word=`・`?hinshi=`・`?hinshi=&katsuyou=` | 完全一致で絞り込む |
 | 模倣単語候補のAPI | `/api/word/candidates/`・`/api/word/abc/` | `word-candidates`のまま（個別取得のidは数字に限る）。`/api/word/abc/`はHTTP 404 |
@@ -2436,10 +2458,14 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | テストケース | 操作 | 期待結果 |
 | --- | --- | --- |
 | `create_contact(detail)` | `Contact.create_contact("内容")` | レコードが作成され `post_time` が今日の日付になる |
+| `reply_to`のデフォルト値（#1400） | `Contact.create_contact("内容")` | `reply_to`は空文字 |
+| `create_contact(detail, reply_to=...)`（#1400） | `Contact.create_contact("内容", reply_to="@sample_account")` | `reply_to`が保存される |
+| `is_private`（#1400） | `create_contact`で省略 / `is_private=True` | 省略すると`False`、指定すると保存される |
 | `editor`のデフォルト値（#1342） | `Contact.create_contact("内容")` | `editor`は`None`（紐づけ以前の問い合わせはIPを保存していない） |
 | `create_contact(detail, editor)`（#1342） | `Contact.create_contact("内容", editor)` | `contact.editor`が`editor`になり、`editor.contacts`から取得できる |
 | 編集者を削除しても問い合わせは残る（#1342） | 紐づいた`Editor`を`delete()` | `Contact`は残り、`editor`は`None`（`SET_NULL`。回答済みの問い合わせは公開されるため、`CASCADE`にしない） |
 | `get_answered()` | `answer` が空(`None`)のレコード | 結果に含まれない |
+| `get_answered()`（#1400） | `answer=""`のレコード、`is_private=True`で回答済みのレコード | 結果に含まれない |
 | `get_answered()` | `answer` が設定されたレコード | 結果に含まれる、`-id` 順 |
 
 #### 11-6. `History` モデル（author向け拡張分、#991）

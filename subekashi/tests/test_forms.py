@@ -13,17 +13,69 @@ from subekashi.models import Author, AuthorAlias
 class ContactFormTest(SimpleTestCase):
     """ContactForm のテスト"""
 
-    def _make_data(self, category="不具合の報告", detail="詳細内容です"):
-        return {"category": category, "detail": detail}
+    def _make_data(self, category="不具合の報告", detail="詳細内容です", reply_to=""):
+        return {"category": category, "detail": detail, "reply_to": reply_to}
 
     def test_valid_form(self):
         form = ContactForm(data=self._make_data())
         self.assertTrue(form.is_valid())
 
     def test_all_category_choices_are_valid(self):
-        for category in ["不具合の報告", "提案", "質問", "その他"]:
-            form = ContactForm(data=self._make_data(category=category))
+        for category in ["不具合の報告", "提案", "質問", "曲の限定公開化依頼", "名義の掲載拒否", "その他"]:
+            form = ContactForm(data=self._make_data(category=category, reply_to="@sample_account"))
             self.assertTrue(form.is_valid(), f"カテゴリ '{category}' が無効と判定された")
+
+    def test_reply_to_is_required_for_request_categories(self):
+        for category in ["曲の限定公開化依頼", "名義の掲載拒否"]:
+            for reply_to in ["", "   ", "　"]:
+                with self.subTest(category=category, reply_to=reply_to):
+                    form = ContactForm(data=self._make_data(category=category, reply_to=reply_to))
+                    self.assertFalse(form.is_valid())
+                    self.assertEqual(form.errors["reply_to"], ["連絡先を入力してください。"])
+
+    def test_reply_to_is_optional_for_other_categories(self):
+        for category in ["不具合の報告", "提案", "質問", "その他"]:
+            with self.subTest(category=category):
+                form = ContactForm(data={"category": category, "detail": "詳細"})
+                self.assertTrue(form.is_valid())
+                self.assertEqual(form.cleaned_data["reply_to"], "")
+
+    def test_email_address_in_reply_to_is_invalid(self):
+        for reply_to in [
+            "user@example.com",
+            "first.last+tag@mail.example.co.jp",
+            "ｕｓｅｒ＠ｅｘａｍｐｌｅ．ｃｏｍ",
+            "user@例え.jp",
+            "連絡はuser@example.comまで",
+            "X: @sample_account / user@example.com",
+        ]:
+            for category in ["提案", "名義の掲載拒否"]:
+                with self.subTest(reply_to=reply_to, category=category):
+                    form = ContactForm(data=self._make_data(category=category, reply_to=reply_to))
+                    self.assertFalse(form.is_valid())
+                    self.assertEqual(form.errors["reply_to"], ["連絡先にメールアドレスは入力できません。"])
+
+    def test_account_name_in_reply_to_is_valid(self):
+        for reply_to in [
+            "@sample_account",
+            "Xの@sample_accountです",
+            "Discordは@sample.account",
+            "https://x.com/sample_account",
+            "https://misskey.io/@sample",
+            "sample#1234",
+        ]:
+            with self.subTest(reply_to=reply_to):
+                form = ContactForm(data=self._make_data(category="名義の掲載拒否", reply_to=reply_to))
+                self.assertTrue(form.is_valid(), form.errors)
+
+    def test_reply_to_max_length_200_is_valid(self):
+        form = ContactForm(data=self._make_data(reply_to="a" * 200))
+        self.assertTrue(form.is_valid())
+
+    def test_reply_to_over_200_chars_is_invalid(self):
+        form = ContactForm(data=self._make_data(reply_to="a" * 201))
+        self.assertFalse(form.is_valid())
+        self.assertEqual(form.errors["reply_to"], ["連絡先は200文字以内で入力してください。"])
 
     def test_empty_category_is_invalid(self):
         form = ContactForm(data=self._make_data(category=""))

@@ -1187,9 +1187,27 @@ class ContactAPITest(TestCase):
         self.assertEqual(self.client.get(f"/api/contact/{self.answered.id}/").status_code, 200)
         self.assertEqual(self.client.get(f"/api/contact/{self.unanswered.id}/").status_code, 404)
 
+    def test_private_and_empty_answer_contacts_are_not_returned(self):
+        private = Contact.objects.create(
+            detail="非公開の依頼", post_time=date(2026, 10, 3), answer="対応しました", is_private=True,
+        )
+        empty = Contact.objects.create(detail="回答欄が空", post_time=date(2026, 10, 4), answer="")
+        ids = [contact["id"] for contact in self.client.get("/api/contact/").json()["result"]]
+        self.assertEqual(ids, [self.answered.id])
+        for contact in [private, empty]:
+            self.assertEqual(self.client.get(f"/api/contact/{contact.id}/").status_code, 404)
+
     def test_editor_of_contact_is_not_exposed(self):
         # 問い合わせを送った編集者（#1342）を、誰でも読める公開APIから辿れないようにする
         self.answered.editor = Editor.objects.create(ip="198.51.100.20")
+        self.answered.save()
+        expected = {"id": self.answered.id, "detail": "回答済みの問い合わせ", "post_time": "2026-10-01", "answer": "回答"}
+        self.assertEqual(self.client.get("/api/contact/").json()["result"], [expected])
+        self.assertEqual(self.client.get(f"/api/contact/{self.answered.id}/").json(), expected)
+
+    def test_reply_to_of_contact_is_not_exposed(self):
+        # 連絡先（#1400）は公開APIに出さない
+        self.answered.reply_to = "@secret_account"
         self.answered.save()
         expected = {"id": self.answered.id, "detail": "回答済みの問い合わせ", "post_time": "2026-10-01", "answer": "回答"}
         self.assertEqual(self.client.get("/api/contact/").json()["result"], [expected])

@@ -3291,6 +3291,37 @@ class ContactAdminTest(TestCase):
         self.assertEqual(self.contact.answer, "回答しました")
         self.assertEqual(self.contact.editor, self.editor)
 
+    def test_change_page_shows_reply_to(self):
+        self.contact.reply_to = "@sample_account"
+        self.contact.save()
+        response = self.client.get(reverse("admin:subekashi_contact_change", args=[self.contact.id]))
+        soup = BeautifulSoup(response.content, "html.parser")
+        self.assertEqual(soup.select_one("input#id_reply_to")["value"], "@sample_account")
+
+    def test_saving_without_answer_does_not_publish(self):
+        # 回答欄を空のまま保存すると、answerは空文字になる。それでも公開しない
+        response = self.client.post(
+            reverse("admin:subekashi_contact_change", args=[self.contact.id]),
+            {"detail": self.contact.detail, "post_time": "2026-10-01", "answer": ""},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.answer, "")
+        self.assertNotIn(self.contact, Contact.get_answered())
+
+    def test_private_contact_stays_private_after_answering(self):
+        self.contact.is_private = True
+        self.contact.save()
+        url = reverse("admin:subekashi_contact_change", args=[self.contact.id])
+        soup = BeautifulSoup(self.client.get(url).content, "html.parser")
+        self.assertTrue(soup.select_one("input#id_is_private").has_attr("checked"))
+        self.client.post(
+            url, {"detail": self.contact.detail, "post_time": "2026-10-01", "answer": "対応しました", "is_private": "on"},
+        )
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.answer, "対応しました")
+        self.assertNotIn(self.contact, Contact.get_answered())
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class EditorViewTest(TestCase):
@@ -6420,7 +6451,8 @@ class ContactViewTest(TestCase):
         soup = self._get_reply_list_soup()
         search = soup.select_one("input#contact-search")
         self.assertIsNotNone(search)
-        self.assertTrue(search.get("aria-label"))
+        self.assertEqual(soup.select_one('label[for="contact-search"]').get_text(strip=True), "キーワード")
+        self.assertFalse(search.has_attr("placeholder"))
         self.assertIsNone(soup.select_one("#contact-form #contact-search"))
         self.assertIsNone(search.find_parent("form"))
 
@@ -6565,9 +6597,120 @@ class ContactViewTest(TestCase):
         contact = Contact.objects.get(detail="通知のURLの確認")
         text = mock_send_discord.call_args.args[1]
         self.assertIn("通知のURLの確認", text)
+        self.assertIn("連絡先：なし", text)
         self.assertIn(f"{settings.ROOT_URL}{reverse('admin:subekashi_contact_change', args=[contact.id])}", text)
         self.assertIn(f"{settings.ROOT_URL}{reverse('admin:subekashi_editor_change', args=[contact.editor.id])}", text)
         self.assertIn(encrypt("203.0.113.13"), text)
+
+    def test_category_options_mark_reply_required_ones(self):
+        # JSは data-reply-required のある種類を選んだときに、連絡先を必須にする（#1400）
+        response = self.client.get(reverse("subekashi:contact"))
+        soup = BeautifulSoup(response.content, "html.parser")
+        options = soup.select("select#category option:not([disabled])")
+        self.assertEqual(
+            [option["value"] for option in options],
+            ["不具合の報告", "提案", "質問", "曲の限定公開化依頼", "名義の掲載拒否", "その他"],
+        )
+        self.assertEqual(
+            [option["value"] for option in options if option.has_attr("data-reply-required")],
+            ["曲の限定公開化依頼", "名義の掲載拒否"],
+        )
+        reply_to = soup.select_one("#contact-form input#reply_to")
+        self.assertEqual(reply_to["maxlength"], "200")
+        # 必須かどうかは種類によって変わるため、HTMLの時点では必須にしない
+        self.assertFalse(reply_to.has_attr("required"))
+
+    def test_query_selects_reply_required_category(self):
+        response = self.client.get(reverse("subekashi:contact"), {"category": "名義の掲載拒否"})
+        soup = BeautifulSoup(response.content, "html.parser")
+        self.assertEqual(soup.select_one("select#category option[selected]")["value"], "名義の掲載拒否")
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_request_category_is_saved_as_private(self, mock_send_discord):
+        for category in ["曲の限定公開化依頼", "名義の掲載拒否"]:
+            with self.subTest(category=category):
+                response = self.client.post(
+                    reverse("subekashi:contact"),
+                    {"category": category, "detail": f"{category}の詳細", "reply_to": " @sample_account "},
+                )
+                self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
+                contact = Contact.objects.get(detail=f"{category}の詳細")
+                self.assertEqual(contact.reply_to, "@sample_account")
+                self.assertTrue(contact.is_private)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_discord_message_of_request_category_has_only_category_and_admin_url(self, mock_send_discord):
+        # Discordは一般公開しているため、依頼の内容と、送信者を辿れる情報は送らない（#1400）
+        self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "名義の掲載拒否", "detail": "非公開の名義を載せないで", "reply_to": "@secret_account"},
+            REMOTE_ADDR="203.0.113.14",
+        )
+        contact = Contact.objects.get()
+        self.assertEqual(
+            mock_send_discord.call_args.args[1],
+            "種類：名義の掲載拒否\n"
+            "内容は管理サイトで確認してください\n"
+            f"{settings.ROOT_URL}{reverse('admin:subekashi_contact_change', args=[contact.id])}",
+        )
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_discord_message_never_has_reply_to(self, mock_send_discord):
+        self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "質問", "detail": "質問の詳細", "reply_to": "@secret_account"},
+        )
+        contact = Contact.objects.get()
+        self.assertFalse(contact.is_private)
+        self.assertEqual(contact.reply_to, "@secret_account")
+        text = mock_send_discord.call_args.args[1]
+        self.assertIn("詳細：質問の詳細", text)
+        self.assertIn("連絡先：あり（管理サイトで確認してください）", text)
+        self.assertNotIn("secret_account", text)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_without_required_reply_to_is_rejected(self, mock_send_discord):
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "名義の掲載拒否", "detail": "掲載しないでください"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result"], "連絡先を入力してください。")
+        self.assertFalse(Contact.objects.exists())
+        self.assertFalse(Editor.objects.exists())
+        mock_send_discord.assert_not_called()
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_with_email_address_is_rejected(self, mock_send_discord):
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "提案", "detail": "詳細", "reply_to": "user@example.com"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result"], "連絡先にメールアドレスは入力できません。")
+        self.assertFalse(Contact.objects.exists())
+        self.assertFalse(Editor.objects.exists())
+        mock_send_discord.assert_not_called()
+
+    def test_reply_to_is_not_shown_on_page(self):
+        # 回答済みのお問い合わせは公開されるが、連絡先は出さない（#1400）
+        Contact.objects.create(
+            detail="回答済み", post_time=date(2026, 12, 1), answer="返信", reply_to="@secret_account",
+        )
+        response = self.client.get(reverse("subekashi:contact"))
+        self.assertContains(response, "回答済み")
+        self.assertNotContains(response, "secret_account")
+
+    def test_private_contact_is_not_shown_even_if_answered(self):
+        Contact.objects.create(detail="非公開の依頼", post_time=date(2026, 12, 1), answer="対応しました", is_private=True)
+        response = self.client.get(reverse("subekashi:contact"))
+        self.assertNotContains(response, "非公開の依頼")
+        self.assertNotContains(response, "対応しました")
+
+    def test_contact_with_empty_answer_is_not_shown(self):
+        Contact.objects.create(detail="回答欄が空の問い合わせ", post_time=date(2026, 12, 1), answer="")
+        response = self.client.get(reverse("subekashi:contact"))
+        self.assertNotContains(response, "回答欄が空の問い合わせ")
 
 
 @override_settings(STORAGES=STATIC_STORAGE)

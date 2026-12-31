@@ -747,6 +747,31 @@ class ContactModelTest(TestCase):
         contact = Contact.create_contact("テスト問い合わせ内容")
         self.assertIsNone(contact.editor)
 
+    def test_create_contact_reply_to_defaults_to_empty(self):
+        contact = Contact.create_contact("テスト問い合わせ内容")
+        contact.refresh_from_db()
+        self.assertEqual(contact.reply_to, "")
+
+    def test_create_contact_saves_reply_to(self):
+        contact = Contact.create_contact("テスト問い合わせ内容", reply_to="@sample_account")
+        contact.refresh_from_db()
+        self.assertEqual(contact.reply_to, "@sample_account")
+
+    def test_create_contact_is_public_by_default(self):
+        contact = Contact.create_contact("テスト問い合わせ内容")
+        contact.refresh_from_db()
+        self.assertFalse(contact.is_private)
+
+    def test_create_contact_saves_is_private(self):
+        contact = Contact.create_contact("テスト問い合わせ内容", is_private=True)
+        contact.refresh_from_db()
+        self.assertTrue(contact.is_private)
+
+    def test_get_answered_excludes_private_and_empty_answer(self):
+        Contact.objects.create(detail="非公開", post_time=timezone.localdate(), answer="回答", is_private=True)
+        Contact.objects.create(detail="回答欄が空", post_time=timezone.localdate(), answer="")
+        self.assertEqual(list(Contact.get_answered()), [])
+
     def test_create_contact_links_editor(self):
         editor = Editor.objects.create(ip="contact-editor")
         contact = Contact.create_contact("テスト問い合わせ内容", editor)
