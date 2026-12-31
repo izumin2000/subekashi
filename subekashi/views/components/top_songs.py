@@ -8,8 +8,9 @@ from subekashi.views.top import get_top_songs
 
 
 # 表示する曲はcookieの設定とランダムな抽出で変わるため、キャッシュさせない
+# トップ画面を開くたびに呼ぶため、検索のAPI（毎秒2回）より緩くする。毎秒2回では、同じIPから10件以上が重なると再試行しても取得できない
 @never_cache
-@ratelimit(key='ip', rate='2/second', method=['GET', 'POST'], block=True)
+@ratelimit(key='ip', rate='5/second', method=['GET', 'POST'], block=True)
 def top_songs(request):
     sections = get_top_songs(request.COOKIES)
 

@@ -26,7 +26,8 @@ def get_top_songs(cookies):
         "new": (songs.order_by('-id'), get_count("is_shown_new")),
         # 投稿予定はYouTubeの投稿日が未来の曲を、投稿日の早い順に表示する（#376）
         "upcoming": (songs.filter(upload_time__gt=timezone.now()).order_by('upload_time', 'id'), get_count("is_shown_upcoming")),
-        "lack": (songs.filter(filter_by_lack()), get_count("is_shown_lack")),
+        # 未完成の曲は新しい曲に多いため、新しい順にすると、件数を数えるときに表示する曲数へ早く達して打ち切れる
+        "lack": (songs.filter(filter_by_lack()).order_by('-id'), get_count("is_shown_lack")),
     }
 
 

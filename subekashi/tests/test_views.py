@@ -7085,13 +7085,13 @@ class SongGuessersViewTest(TestCase):
 class SongCardsRateLimitTest(TestCase):
     """song_cards・song_guessers・top_songs のレート制限のテスト（#1188）
 
-    IPごとに毎秒2回までに制限する。PythonAnywhereではREMOTE_ADDRがロードバランサーのIPになり、全ユーザーが
+    IPごとに毎秒2回（top_songsは5回）までに制限する。PythonAnywhereではREMOTE_ADDRがロードバランサーのIPになり、全ユーザーが
     1つのIPとして数えられるため、settings.RATELIMIT_IP_META_KEYでX-Real-IP（無ければREMOTE_ADDR）を使う。
     テストクライアントのREMOTE_ADDRは常に同じため、X-Real-IPごとに数えられていることを確認できる。
     1秒の区切りをまたいでカウントがリセットされないよう、django_ratelimitの時刻を固定する。
     """
 
-    URL_NAMES = ["subekashi:song_cards", "subekashi:song_guessers", "subekashi:top_songs"]
+    URL_NAMES = ["subekashi:song_cards", "subekashi:song_guessers"]
 
     def setUp(self):
         cache.clear()
@@ -7109,6 +7109,13 @@ class SongCardsRateLimitTest(TestCase):
                 for _ in range(2):
                     self.assertEqual(self._get(url_name, HTTP_X_REAL_IP="203.0.113.1").status_code, 200)
                 self.assertLimited(self._get(url_name, HTTP_X_REAL_IP="203.0.113.1"))
+
+    def test_top_songs_is_limited_at_sixth_request_in_a_second(self, mock_time):
+        # トップ画面を開くたびに呼ぶため、検索のAPIより緩くする（#1345）
+        mock_time.time.return_value = 1_800_000_000
+        for _ in range(5):
+            self.assertEqual(self._get("subekashi:top_songs", HTTP_X_REAL_IP="203.0.113.1").status_code, 200)
+        self.assertLimited(self._get("subekashi:top_songs", HTTP_X_REAL_IP="203.0.113.1"))
 
     def test_limit_is_per_x_real_ip(self, mock_time):
         mock_time.time.return_value = 1_800_000_000
