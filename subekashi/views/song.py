@@ -4,7 +4,13 @@ from django.views import View
 from config.settings import ROOT_URL
 from subekashi.models import Song, SongTimeline
 from subekashi.constants.constants import LONG_TERM_COOKIE_AGE
-from subekashi.lib.song_service import get_song_links_with_media, get_song_embeds, get_short_and_full_songs, split_songs_by_category
+from subekashi.lib.song_service import (
+    get_song_links_with_media,
+    get_song_embeds,
+    get_short_and_full_songs,
+    get_on_and_off_vocal_songs,
+    split_songs_by_category,
+)
 from subekashi.lib.timeline import LYRICS_COLUMN, get_timeline_url
 from subekashi.views.song_removed import render_song_not_found
 import re
@@ -36,6 +42,9 @@ class SongView(View):
 
         # タイトルと名義から判断したfull版・short版のリストを取得
         full_songs, short_songs = get_short_and_full_songs(song)
+
+        # タイトルと名義から判断したオンボーカル版・オフボーカル版のリストを取得
+        on_vocal_songs, off_vocal_songs = get_on_and_off_vocal_songs(song)
 
         # 模倣元曲数と模倣曲数の数をdescriptionに記述
         description = ""
@@ -80,6 +89,8 @@ class SongView(View):
             "imitated_groups": split_songs_by_category(imitated_list),
             "full_songs": full_songs,
             "short_songs": short_songs,
+            "on_vocal_songs": on_vocal_songs,
+            "off_vocal_songs": off_vocal_songs,
             "flags": flags,
             "category": category,
             "timeline": timeline,

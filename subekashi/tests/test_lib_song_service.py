@@ -1,7 +1,7 @@
 """
 lib/song_service.py のテスト
 
-曲作成・更新・削除・削除の取り消し・Discord テキスト生成・short版/full版の判定のサービス関数を検証する。
+曲作成・更新・削除・削除の取り消し・Discord テキスト生成・short版/full版・オンボーカル版/オフボーカル版の判定のサービス関数を検証する。
 """
 import threading
 from unittest.mock import patch
@@ -32,6 +32,9 @@ from subekashi.lib.song_service import (
     get_short_base_title,
     get_full_base_title,
     get_short_and_full_songs,
+    get_vocal_base_title,
+    is_off_vocal,
+    get_on_and_off_vocal_songs,
     split_songs_by_category,
     get_song_links_with_media,
     get_song_embeds,
@@ -1071,6 +1074,166 @@ class GetShortAndFullSongsTest(TestCase):
         Song.objects.create(title="鏡")
         short = Song.objects.create(title="鏡[short]")
         self.assertEqual(get_short_and_full_songs(short), ([], []))
+
+
+class GetVocalBaseTitleTest(TestCase):
+    """get_vocal_base_title() のテスト（#1376）"""
+
+    def test_bracket_off_vocal_is_removed(self):
+        for title in ["曲 (off vocal)", "曲（Off Vocal）", "曲[offvocal]", "曲【オフボーカル】", "曲（オフボ版）", "曲（インスト）",
+                      "曲(inst)", "曲[Inst]", "曲 (Inst.)", "曲（Instrumental）", "曲 (instrumental Ver.)", "曲(off vocal ver.)"]:
+            with self.subTest(title=title):
+                self.assertEqual(get_vocal_base_title(title), "曲")
+
+    def test_off_vocal_word_without_bracket_is_removed(self):
+        for title in ["曲 off vocal", "曲off vocal", "曲 OffVocal", "曲 inst", "曲inst", "曲 - instrumental", "曲_inst",
+                      "曲_off", "曲_offv", "曲.inst", "曲\u3000インスト音源", "曲\u3000オフボ", "曲\u3000カラオケ用", "曲\u3000いんすと"]:
+            with self.subTest(title=title):
+                self.assertEqual(get_vocal_base_title(title), "曲")
+
+    def test_text_after_off_vocal_is_removed(self):
+        self.assertEqual(get_vocal_base_title("静寂[instrumental]（歌詞付き）"), "静寂")
+        self.assertEqual(get_vocal_base_title("埖ノ世 offvocal ｛respect｝"), "埖ノ世")
+
+    def test_on_vocal_is_removed(self):
+        self.assertEqual(get_vocal_base_title(".. 耳コピ\u3000On vocal"), ".. 耳コピ")
+        self.assertEqual(get_vocal_base_title("耳コピ\u3000オンボーカル"), "耳コピ")
+        self.assertEqual(get_vocal_base_title("ピアノアレンジ【ON VOCAL】#投稿"), "ピアノアレンジ")
+
+    def test_symbol_title_is_kept(self):
+        self.assertEqual(get_vocal_base_title(".. off vocal"), "..")
+        self.assertEqual(get_vocal_base_title("- off vocal"), "-")
+        self.assertEqual(get_vocal_base_title("(myself)_inst"), "(myself)")
+
+    def test_part_of_another_word_is_kept(self):
+        for title in ["[instant]", "鹿 dropoff", "Peel offPeeloff", "曲 インストール", "Babylon vocal", "オンボロ", "Beautiful Against"]:
+            with self.subTest(title=title):
+                self.assertEqual(get_vocal_base_title(title), title)
+
+
+class IsOffVocalTest(TestCase):
+    """is_off_vocal() のテスト（#1376）"""
+
+    def test_offv_category_is_off_vocal(self):
+        self.assertTrue(is_off_vocal(Song(title="曲", category="offv")))
+
+    def test_off_vocal_title_is_off_vocal(self):
+        self.assertTrue(is_off_vocal(Song(title="曲 off vocal", category="song")))
+
+    def test_other_songs_are_not_off_vocal(self):
+        self.assertFalse(is_off_vocal(Song(title="曲", category="song", is_inst=True)))
+        self.assertFalse(is_off_vocal(Song(title="曲 on vocal", category="arrange")))
+
+
+class GetOnAndOffVocalSongsTest(TestCase):
+    """get_on_and_off_vocal_songs() のテスト（#1376）"""
+
+    def setUp(self):
+        self.author = Author.objects.create(name="作者A")
+        self.other_author = Author.objects.create(name="作者B")
+
+    def create_song(self, title, category="song", author=None):
+        song = Song.objects.create(title=title, category=category)
+        song.authors.set([author or self.author])
+        return song
+
+    def test_on_vocal_and_off_vocal_are_linked_to_each_other(self):
+        on = self.create_song("鏡")
+        off = self.create_song("鏡 (Instrumental)", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(on), ([], [off]))
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_offv_category_with_same_title_is_linked(self):
+        on = self.create_song("帯化")
+        off = self.create_song("帯化", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(on), ([], [off]))
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_off_vocal_title_without_offv_category_is_linked(self):
+        on = self.create_song("虚偽")
+        off = self.create_song("虚偽inst")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_on_vocal_title_is_linked(self):
+        off = self.create_song("耳コピ Off vocal", "arrange")
+        on = self.create_song("耳コピ\u3000On vocal", "arrange")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_all_candidates_are_returned(self):
+        on1 = self.create_song("弊履")
+        on2 = self.create_song("弊履")
+        off1 = self.create_song("弊履(Off Vocal)", "offv")
+        off2 = self.create_song("弊履 inst", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off1), ([on1, on2], []))
+        self.assertEqual(get_on_and_off_vocal_songs(on1), ([], [off1, off2]))
+
+    def test_same_side_songs_are_not_linked(self):
+        self.create_song("鏡 (off vocal)")
+        off = self.create_song("鏡 inst")
+        self.create_song("λ")
+        on = self.create_song("λ")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([], []))
+        self.assertEqual(get_on_and_off_vocal_songs(on), ([], []))
+
+    def test_short_is_linked_only_to_short(self):
+        full = self.create_song("鏡")
+        short = self.create_song("鏡[short]")
+        full_off = self.create_song("鏡 off vocal")
+        short_off = self.create_song("鏡[short] off vocal")
+        self.assertEqual(get_on_and_off_vocal_songs(full), ([], [full_off]))
+        self.assertEqual(get_on_and_off_vocal_songs(short), ([], [short_off]))
+        self.assertEqual(get_on_and_off_vocal_songs(full_off), ([full], []))
+        self.assertEqual(get_on_and_off_vocal_songs(short_off), ([short], []))
+
+    def test_different_short_notations_are_linked(self):
+        on = self.create_song("並べ唄  (short)")
+        off = self.create_song("並べ唄[short] (Instrumental)", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_short_after_off_vocal_is_linked(self):
+        on = self.create_song("鏡[short]")
+        off = self.create_song("鏡 inst (short)")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_text_after_short_distinguishes_versions(self):
+        on = self.create_song("鏡[short]")
+        self.create_song("鏡[short] Remake")
+        self.create_song("鏡[short] 耳コピ")
+        off = self.create_song("鏡[short] Off Vocal", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_full_tag_is_ignored(self):
+        on = self.create_song("relix[full]")
+        off = self.create_song("relix off vocal", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_ascii_case_is_ignored_and_non_ascii_case_is_not(self):
+        self.create_song("λ abc")
+        on = self.create_song("Λ ABC")
+        off = self.create_song("Λ abc inst", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+
+    def test_different_author_is_not_linked(self):
+        self.create_song("鏡", author=self.other_author)
+        off = self.create_song("鏡 inst", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([], []))
+
+    def test_author_linked_by_alias_is_linked(self):
+        AuthorAlias.objects.create(author=self.author, name="作者B", alias_type="another")
+        on = self.create_song("鏡", author=self.other_author)
+        off = self.create_song("鏡 inst", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([on], []))
+        self.assertEqual(get_on_and_off_vocal_songs(on), ([], [off]))
+
+    def test_title_of_only_off_vocal_is_not_linked(self):
+        self.create_song("")
+        off = self.create_song("off vocal - 第一期", "offv")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([], []))
+
+    def test_song_without_authors_returns_empty_lists(self):
+        Song.objects.create(title="鏡")
+        off = Song.objects.create(title="鏡 inst")
+        self.assertEqual(get_on_and_off_vocal_songs(off), ([], []))
 
 
 class GetSongEmbedsTest(TestCase):

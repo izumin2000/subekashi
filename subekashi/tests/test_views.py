@@ -1640,6 +1640,29 @@ class SongViewTest(TestCase):
         self.assertNotContains(response, "full版")
         self.assertNotContains(response, "short版")
 
+    def test_on_and_off_vocal_songs_are_linked_in_song_info(self):
+        """#1376: オンボーカル版とオフボーカル版の曲へのリンクが、双方向にsong-infoに表示されること"""
+        author = Author.objects.create(name="オフボ作者")
+        self.song.authors.set([author])
+        off = Song.objects.create(title="詳細テスト曲 (Instrumental)", category="offv")
+        off.authors.set([author])
+        for song, label, other, other_label in [
+            (self.song, "オフボ版", off, "オンボ版"),
+            (off, "オンボ版", self.song, "オフボ版"),
+        ]:
+            with self.subTest(song=song.title):
+                content = self.client.get(reverse("subekashi:song", args=[song.id])).content.decode()
+                start = content.index('<table id="song-info">')
+                song_info = content[start:content.index("</table>", start)]
+                self.assertIn(label, song_info)
+                self.assertNotIn(other_label, song_info)
+                self.assertIn(f'<a href="{reverse("subekashi:song", args=[other.id])}">{other.title}</a>', song_info)
+
+    def test_vocal_rows_not_shown_without_related_songs(self):
+        response = self.client.get(reverse("subekashi:song", args=[self.song.id]))
+        self.assertNotContains(response, "オンボ版")
+        self.assertNotContains(response, "オフボ版")
+
     def test_related_song_title_is_escaped(self):
         """#667: full版・short版の曲のタイトルはエスケープして表示すること"""
         author = Author.objects.create(name="short作者")

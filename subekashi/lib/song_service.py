@@ -28,6 +28,38 @@ FULL_TOKEN_REGEX = re.compile(
 # 「Λ」と「λ」のように記号として使われる文字は別のタイトルとして扱う
 ASCII_LOWERCASE_TABLE = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 
+# オフボーカル版のタイトルに付く語（#1376）
+# 「instant」「dropoff」「インストール」のような別の語の一部は含めない。「off」だけの語は「_off」の形に限る
+_OFF_VOCAL_WORDS = "|".join([
+    r"(?<![a-z])(?:off[\s\-_]*vocals?|offv|instrumental|instrument|inst)(?![a-z])",
+    r"(?<=_)off(?![a-z])",
+    r"オフ[\s・]*ボ(?:ーカル(?:版|バージョン)?|版)?(?![ァ-ヺー])",
+    r"インスト(?:ゥルメンタル)?(?:版|音源|バージョン)?(?![ァ-ヺー])",
+    r"カラオケ(?:版|用|音源)",
+    r"おふぼーかる",
+    r"いんすと",
+])
+_ON_VOCAL_WORDS = "|".join([
+    r"(?<![a-z])on[\s\-_]*vocals?(?![a-z])",
+    r"オン[\s・]*ボ(?:ーカル(?:版|バージョン)?|版)?(?![ァ-ヺー])",
+])
+
+
+def _compile_vocal_token_regex(words):
+    """wordsを含む括弧か、括弧のないwordsに一致する正規表現を返す。直前の区切り（「 - 」「_」「.inst」の「.」）も含める（#1376）
+
+    「.」は文字の直後のみ区切りとする（「.. off vocal」の「..」はタイトル）。
+    """
+    inner = r"[^\[\]()（）【】［］{}｛｝]*"
+    return re.compile(
+        rf"(?:\s+[-/]|_|(?<=\w)\.)?\s*(?:[\[(（【［{{｛]{inner}?(?:{words}){inner}[\])）】］}}｝]|(?:{words}))",
+        re.IGNORECASE,
+    )
+
+
+OFF_VOCAL_TOKEN_REGEX = _compile_vocal_token_regex(_OFF_VOCAL_WORDS)
+ON_VOCAL_TOKEN_REGEX = _compile_vocal_token_regex(_ON_VOCAL_WORDS)
+
 
 def check_reject_list(authors):
     """掲載拒否リストをチェック。NGならエラーメッセージを返す。問題なければNone。"""
@@ -303,6 +335,65 @@ def get_full_base_title(title):
     return FULL_TOKEN_REGEX.sub("", title).strip()
 
 
+def get_vocal_base_title(title):
+    """タイトルの「off vocal」「inst」「on vocal」などの部分以降を除いたタイトルを返す（#1376）
+
+    例：「夢見(Instrumental)」→「夢見」、「.. off vocal」→「..」
+    """
+    for regex in (OFF_VOCAL_TOKEN_REGEX, ON_VOCAL_TOKEN_REGEX):
+        match = regex.search(title)
+        if match is not None:
+            title = title[:match.start()]
+    return title.strip()
+
+
+def is_off_vocal(song):
+    """カテゴリがオフボか、タイトルからオフボーカル版と判断できる曲ならTrue（#1376）"""
+    return song.category == "offv" or OFF_VOCAL_TOKEN_REGEX.search(song.title) is not None
+
+
+def _get_vocal_version_key(title):
+    """オンボーカル版・オフボーカル版の間で一致するはずの(short版かどうか, タイトル)を返す（#1376）
+
+    short版どうし・full版どうしを対応させる。short・fullの表記の違いは無視する。
+    get_short_base_titleと異なりshortの後ろの「Remake」「耳コピ」などは残し、別の版の曲と区別する。
+    """
+    base_title = get_vocal_base_title(title)
+    is_short = get_short_base_title(title) is not None
+    if is_short:
+        base_title = SHORT_TOKEN_REGEX.sub("", base_title).strip()
+    else:
+        base_title = get_full_base_title(base_title)
+    return is_short, base_title.translate(ASCII_LOWERCASE_TABLE)
+
+
+def _get_same_person_songs(song):
+    """songと名義が一致する、他の曲を返す。名義は別名（AuthorAlias）で直接つながっている名義も一致しているとみなす"""
+    author_ids = get_same_person_author_ids(song.authors.all())
+    return Song.objects.filter(authors__in=author_ids).exclude(id=song.id).distinct().order_by("id").only("id", "title", "category")
+
+
+def get_on_and_off_vocal_songs(song):
+    """名義が一致し、タイトルからオンボーカル版・オフボーカル版の関係にあると判断できる曲を返す（#1376）
+
+    songがオフボーカル版ならオンボーカル版の候補を、そうでなければオフボーカル版の候補を全て返す。
+    タイトルと名義の比較はget_short_and_full_songsと同じ。
+
+    Returns:
+        tuple[list[Song], list[Song]]: (オンボーカル版の曲のリスト, オフボーカル版の曲のリスト)
+    """
+    key = _get_vocal_version_key(song.title)
+    if not key[1]:
+        return [], []
+
+    off_vocal = is_off_vocal(song)
+    versions = [
+        candidate for candidate in _get_same_person_songs(song)
+        if is_off_vocal(candidate) != off_vocal and _get_vocal_version_key(candidate.title) == key
+    ]
+    return (versions, []) if off_vocal else ([], versions)
+
+
 def get_short_and_full_songs(song):
     """名義が一致し、タイトルからshort版・full版の関係にあると判断できる曲を返す（#667）
 
@@ -319,8 +410,7 @@ def get_short_and_full_songs(song):
     if not base_title:
         return [], []
 
-    author_ids = get_same_person_author_ids(song.authors.all())
-    candidates = Song.objects.filter(authors__in=author_ids).exclude(id=song.id).distinct().order_by("id").only("id", "title")
+    candidates = _get_same_person_songs(song)
     base_title = base_title.translate(ASCII_LOWERCASE_TABLE)
 
     if short_base_title is not None:
