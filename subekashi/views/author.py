@@ -44,7 +44,8 @@ class AuthorView(View):
 
         author_songs = Song.get_for_author(author_id)
         sort, sort_to_save = resolve_sort(request)
-        songInsL = order_by_sort_with_missing_last(author_songs, sort)
+        # 曲カードに表示する作者とリンクは、曲ごとに取得しないようまとめて取得する（#1401）
+        songInsL = order_by_sort_with_missing_last(author_songs, sort).prefetch_related('authors', 'links')
 
         # 説明文は並び替えによって変わらないよう、登録日の遅い順の曲名にする
         titles = ", ".join(author_songs.values_list('title', flat=True))

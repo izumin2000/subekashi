@@ -65,7 +65,6 @@ urlpatterns = [
     path('api/html/song_cards', song_cards, name='song_cards'),
     path('api/html/song_guessers', song_guessers, name='song_guessers'),
     path('api/html/top_songs', top_songs, name='top_songs'),
-    path('api/html/toast', toast, name='toast'),
     path('search/', RedirectView.as_view(url=f"/songs/", permanent=False)),
     path('new/', RedirectView.as_view(url='/songs/new/', permanent=False)),
     path('channel/<path:channel_name>/', ChannelView.as_view(), name='channel'),

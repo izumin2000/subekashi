@@ -1239,6 +1239,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | --- | --- | --- |
 | 存在する作者ID | 有効なauthor_id | HTTP 200 |
 | 存在しない作者ID | 無効なauthor_id | HTTP 404 |
+| 曲カードのクエリ数（#1401） | 作者の曲が1件の場合と3件の場合 | 曲が増えてもクエリ数が変わらない（作者とリンクをまとめて取得する） |
 | 別名なし (#992) | 別名未登録 | 別名一覧への導線は表示されるが「件の別名」は表示されない |
 | 正方向の別名あり (#992) | 別名を1件登録 | 「1件の別名」が表示される |
 | 逆方向の別名あり (#992) | 他authorが自分のnameと一致する別名を保持 | 「1件の別名」が表示される（正方向＋逆方向の合計） |
@@ -1598,6 +1599,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | `imitate` の指定（#1241） | `imitate=<曲ID>` | 「模倣元が有効です」が含まれる |
 | `categorys` の絞り込み（#423） | カテゴリが曲・アレンジ・音MADの曲が存在、`categorys=arrange,otomad` | 「カテゴリが有効です」「3件中2件ヒットしました」が含まれ、アレンジ・音MADの曲のカードのみが返される |
 | `categorys` の「以外」（#423） | カテゴリが曲・アレンジの曲が存在、`categorys=~song` | 「カテゴリが有効です」「2件中1件ヒットしました」が含まれ、アレンジの曲のカードのみが返される |
+| 曲カードのクエリ数（#1401） | 作者とURLのある曲を1件追加した場合と、さらに2件追加した場合 | 曲が増えてもクエリ数が変わらない（作者とリンクをまとめて取得する） |
 
 #### 7-11-0. `top_songs` (`/api/html/top_songs`)（#1345）
 
@@ -1808,7 +1810,7 @@ sitemap.xmlは本番で`const`コマンド（`sitemap`コマンドと`collectsta
 | --- | --- | --- |
 | llms.txtを直接返す | GETリクエスト | HTTP 200、`Content-Type`が`text/plain; charset=utf-8`で、`# 全て歌詞の所為です。`で始まり、「公開API（読み取り専用）」「使わないAPI」の節がある |
 | routerのAPIを正しい節に載せる | `defaultRouter`に登録された`ReadOnlyModelViewSet`・それ以外（`ai`・`ad`は更新を受け付ける） | 読み取り専用のものは「公開API」にだけ、それ以外は「使わないAPI」にだけ`` `/api/<prefix>/` ``が載る |
-| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/ai/swap/`・`api/news/`・`api/html/toast`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
+| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/ai/swap/`・`api/news/`・`api/html/song_cards`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
 | 返す項目をすべて載せる | 公開APIそれぞれのシリアライザの項目 | そのAPIの説明に、全ての項目名が載る |
 | 絞り込みのパラメータをすべて載せる | 公開APIの`filterset_fields`・`filterset_class`のパラメータ（`song`・`author`・`editor`・`word`・`hinshi`・`katsuyou`・`songrange`・`tag`） | そのAPIの説明の「絞り込み」の行に載る（`tag`のようにレスポンスの項目と同じ名前でも、項目の一覧だけでは通らない） |
 | 曲の検索のパラメータをすべて載せる | `SongFilter.base_filters`の全てと`page`・`size` | 曲のAPIの説明に載る |
@@ -2923,6 +2925,8 @@ URL生成は`get_urls()`に分離しており、ファイル出力・`collectsta
 | 作者2人以上 | `song.authors` に2件以上 | 「合作」を表示 |
 | 作者名の特殊文字 | `name="<script>"` | HTMLエスケープされる |
 | prefetch済みの作者 | `prefetch_related("authors")` で取得した作者1人の曲 | クエリを発行せずに作者名を表示する（曲の一覧で曲ごとに問い合わせない） |
+| prefetch済みの合作（#1401） | `prefetch_related("authors")` で取得した作者2人の曲 | クエリを発行せずに「合作」を表示する |
+| prefetch済みの作者0人（#1401） | `prefetch_related("authors")` で取得した作者のいない曲（`send_discord` はモック） | クエリを発行せずに「作者不明」を表示し、`send_discord` を1回呼ぶ |
 
 #### 15-2. `get_url(song)`（#1218、#1229）
 
