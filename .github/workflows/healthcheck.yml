@@ -1,0 +1,52 @@
+name: Health Check
+
+# 本番の /health/ を定期的に確認し、失敗したらDiscordに通知する（#1359）。
+# 通知先は、リポジトリのSecretの ERROR_DISCORD_URL（Settings → Secrets and variables → Actions）。
+# 定期実行は混雑時に遅れたり抜けたりする。公開リポジトリは60日間活動がないと自動で無効になる（ActionsのEnable workflowで戻す）。
+
+on:
+  schedule:
+    # 混雑する毎時0分を避けて15分ごと
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "確認するURL（空欄は本番。通知を試すときは存在しないURLを指定する）"
+        required: false
+
+permissions: {}
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check the site
+        # 入力値はスクリプトに埋め込まず、環境変数で渡す
+        env:
+          HEALTH_URL: ${{ inputs.url || 'https://lyrics.imicomweb.com/health/' }}
+          DISCORD_URL: ${{ secrets.ERROR_DISCORD_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # 一時的な失敗で通知しないよう、30秒空けて3回まで確認する
+          for attempt in 1 2 3; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$HEALTH_URL") || true
+            if [ "$status" = "200" ]; then
+              echo "OK"
+              exit 0
+            fi
+            echo "${attempt}回目の確認に失敗しました（HTTP ${status}）"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 30
+            fi
+          done
+
+          if [ -z "$DISCORD_URL" ]; then
+            echo "::warning::SecretのERROR_DISCORD_URLが未設定のため、Discordに通知しません"
+          else
+            # 000は、接続できなかったかタイムアウトした場合
+            message=$(printf 'ヘルスチェックに失敗しました（HTTP %s）\n<%s>\n<%s>' "$status" "$HEALTH_URL" "$RUN_URL")
+            curl -sS --fail --max-time 30 --data-urlencode "content=${message}" "$DISCORD_URL"
+          fi
+          exit 1

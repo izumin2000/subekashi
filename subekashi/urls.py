@@ -56,6 +56,7 @@ urlpatterns = [
     path('favicon.ico', favicon, name='favicon'),
     path('ogp/<str:token>.png', ogp_image, name='ogp_image'),
     path('.well-known/traffic-advice', trafficAdvice, name='traffic-advice'),
+    path('health/', health, name='health'),
     path('api/ai/swap/', AiWordSwapView.as_view(), name='ai-word-swap'),
     path('api/',include(defaultRouter.urls)),
     path('api/editor/is_open', EditorIsOpenView.as_view(), name='editor-is-open'),

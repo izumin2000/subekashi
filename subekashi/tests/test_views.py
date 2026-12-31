@@ -24,7 +24,7 @@ from django.contrib.auth.models import User
 from django.contrib.staticfiles import finders
 from django.core import signing
 from django.core.cache import cache
-from django.db import connection
+from django.db import OperationalError, connection
 from django.template.loader import render_to_string
 from django.test import TestCase, TransactionTestCase, Client, RequestFactory, override_settings, skipUnlessDBFeature
 from django.test.utils import CaptureQueriesContext
@@ -7286,6 +7286,35 @@ class RobotsViewTest(TestCase):
             reverse("subekashi:histories"),
         ]:
             self.assertFalse(self._is_disallowed(path), path)
+
+
+class HealthViewTest(TestCase):
+    """health (/health/) のテスト（#1359）"""
+
+    def setUp(self):
+        self.client = Client()
+
+    def test_returns_ok_after_querying_database(self):
+        with CaptureQueriesContext(connection) as context:
+            response = self.client.get("/health/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"ok")
+        self.assertEqual(response["Content-Type"], "text/plain")
+        self.assertIn("SELECT 1", [query["sql"] for query in context.captured_queries])
+
+    def test_is_not_cached(self):
+        """監視がキャッシュされた古い結果を受け取らないよう、キャッシュさせない"""
+        response = self.client.get("/health/")
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_returns_503_when_database_is_unavailable(self):
+        with patch("subekashi.views.health.connection") as mock_connection:
+            mock_connection.cursor.side_effect = OperationalError("接続できません")
+            with self.assertLogs("subekashi.views.health", level="ERROR"):
+                response = self.client.get("/health/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.content, b"error")
+        self.assertIn("no-store", response["Cache-Control"])
 
 
 class LlmsViewTest(TestCase):
