@@ -21,12 +21,12 @@ class ContactFormTest(SimpleTestCase):
         self.assertTrue(form.is_valid())
 
     def test_all_category_choices_are_valid(self):
-        for category in ["不具合の報告", "提案", "質問", "曲の限定公開化依頼", "名義の掲載拒否", "その他"]:
+        for category in ["不具合の報告", "提案", "質問", "記事投稿", "曲の限定公開化依頼", "名義の掲載拒否", "その他"]:
             form = ContactForm(data=self._make_data(category=category, reply_to="@sample_account"))
             self.assertTrue(form.is_valid(), f"カテゴリ '{category}' が無効と判定された")
 
-    def test_reply_to_is_required_for_request_categories(self):
-        for category in ["曲の限定公開化依頼", "名義の掲載拒否"]:
+    def test_reply_to_is_required_for_reply_required_categories(self):
+        for category in ["記事投稿", "曲の限定公開化依頼", "名義の掲載拒否"]:
             for reply_to in ["", "   ", "　"]:
                 with self.subTest(category=category, reply_to=reply_to):
                     form = ContactForm(data=self._make_data(category=category, reply_to=reply_to))

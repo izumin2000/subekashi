@@ -9,6 +9,7 @@ CONTACT_CATEGORY_CHOICES = [
     ("不具合の報告", "不具合の報告"),
     ("提案", "提案"),
     ("質問", "質問"),
+    ("記事投稿", "記事投稿"),
     ("曲の限定公開化依頼", "曲の限定公開化依頼"),
     ("名義の掲載拒否", "名義の掲載拒否"),
     ("その他", "その他"),
@@ -16,6 +17,9 @@ CONTACT_CATEGORY_CHOICES = [
 
 # 本人からの依頼の種類。やり取りが必要なため連絡先を必須にし、依頼の内容は公開しない
 CONTACT_REQUEST_CATEGORIES = ["曲の限定公開化依頼", "名義の掲載拒否"]
+
+# 連絡先を必須にする種類。記事投稿は掲載にあたってやり取りが必要だが、内容は依頼と違い公開する（#1354）
+CONTACT_REPLY_REQUIRED_CATEGORIES = ["記事投稿", *CONTACT_REQUEST_CATEGORIES]
 
 # セキュリティの都合上、連絡先にメールアドレスは受け付けない。XのID等（@から始まる）は一致しない。
 # 判定を変える場合は、static/subekashi/js/contact.jsのEMAIL_ADDRESS_PATTERNも合わせる
@@ -54,7 +58,7 @@ class ContactForm(forms.Form):
         cleaned_data = super().clean()
 
         # メールアドレスで弾いた場合はcleaned_dataにreply_toが無いため、エラーは重ならない
-        if cleaned_data.get('category') in CONTACT_REQUEST_CATEGORIES and cleaned_data.get('reply_to') == '':
+        if cleaned_data.get('category') in CONTACT_REPLY_REQUIRED_CATEGORIES and cleaned_data.get('reply_to') == '':
             self.add_error('reply_to', '連絡先を入力してください。')
 
         return cleaned_data
