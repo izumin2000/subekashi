@@ -11,27 +11,33 @@
             <label for="category">お問い合わせの<br>種類<sup>*</sup></label>
             <select id="category" name="category" required>
                 <option value="" disabled {% if not request.GET.category %}selected{% endif %}>選択してください</option>
-                <option value="不具合の報告" {% if request.GET.category == "不具合の報告" %}selected{% endif %}>不具合の報告</option>
-                <option value="提案" {% if request.GET.category == "提案" %}selected{% endif %}>提案</option>
-                <option value="質問" {% if request.GET.category == "質問" %}selected{% endif %}>質問</option>
-                <option value="その他" {% if request.GET.category == "その他" %}selected{% endif %}>その他</option>
+                {% for value, label in category_choices %}
+                <option value="{{ value }}"{% if request.GET.category == value %} selected{% endif %}{% if value in reply_required_categories %} data-reply-required{% endif %}>{{ label }}</option>
+                {% endfor %}
             </select>
         </div>
         <div class="form-col">
             <label for="detail">詳細<sup>*</sup></label>
             <textarea id="detail" name="detail" maxlength="10000" required>{{ request.GET.detail }}</textarea>
         </div>
+        <div class="form-col">
+            <label for="reply_to">連絡先<sup id="reply-to-required" hidden>*</sup></label>
+            <input type="text" id="reply_to" name="reply_to" maxlength="200" placeholder="XのIDかdiscordのユーザー名">
+        </div>
+        <p>連絡先は公開されません。メールアドレスは入力できません。</p>
         <input type="submit" id="content-submit" name="content-submit" value="送信">
         <p id="contact-info"></p>
         <p><sup>*</sup>は入力必須です。</p>
         <p>
-            掲載してほしくない名義や限定公開にしてほしい曲がある場合、<br>
             <a href="https://x.com/subekashi" target="_blank">X</a>か
-            DiscordのDMで@subekashi宛にお問い合わせください。
+            DiscordのDMで@subekashi宛にお問い合わせいただくこともできます。
         </p>
     </form>
     <h1>返信一覧</h1>
-    <input type="search" id="contact-search" placeholder="お問い合わせと返信をキーワードで検索" aria-label="お問い合わせと返信をキーワードで検索" autocomplete="off">
+    <div class="form-col">
+        <label for="contact-search">キーワード</label>
+        <input type="search" id="contact-search" autocomplete="off">
+    </div>
     <p id="contact-count">{{ contact_qs|length }}件</p>
     <p id="contact-empty" hidden>該当する返信はありません。</p>
     {% for contact in contact_qs %}

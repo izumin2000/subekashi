@@ -17,11 +17,11 @@ admin.site.register(Song, SongAdmin)
 
 
 class ContactAdmin(admin.ModelAdmin):
-    list_display = ('id', '__str__', 'post_time', 'editor', 'editor_is_banned')
-    list_filter = ('editor__is_banned',)
+    list_display = ('id', '__str__', 'post_time', 'is_private', 'editor', 'editor_is_banned')
+    list_filter = ('is_private', 'editor__is_banned')
     list_select_related = ('editor',)
     # 荒らしの問い合わせから、送信した編集者の変更画面を開いてis_bannedにできるようにする（#1342）
-    fields = ('detail', 'post_time', 'answer', 'editor_link')
+    fields = ('detail', 'reply_to', 'post_time', 'answer', 'is_private', 'editor_link')
     readonly_fields = ('editor_link',)
 
     @admin.display(description='BAN', boolean=True, ordering='editor__is_banned')

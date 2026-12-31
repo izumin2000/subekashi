@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from django import forms
 from django.db.models import Q
 from subekashi.models import AuthorAlias, Song
@@ -7,8 +9,17 @@ CONTACT_CATEGORY_CHOICES = [
     ("不具合の報告", "不具合の報告"),
     ("提案", "提案"),
     ("質問", "質問"),
+    ("曲の限定公開化依頼", "曲の限定公開化依頼"),
+    ("名義の掲載拒否", "名義の掲載拒否"),
     ("その他", "その他"),
 ]
+
+# 本人からの依頼の種類。やり取りが必要なため連絡先を必須にし、依頼の内容は公開しない
+CONTACT_REQUEST_CATEGORIES = ["曲の限定公開化依頼", "名義の掲載拒否"]
+
+# セキュリティの都合上、連絡先にメールアドレスは受け付けない。XのID等（@から始まる）は一致しない。
+# 判定を変える場合は、static/subekashi/js/contact.jsのEMAIL_ADDRESS_PATTERNも合わせる
+EMAIL_ADDRESS_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[\w-]+(\.[\w-]+)+")
 
 
 class ContactForm(forms.Form):
@@ -24,6 +35,29 @@ class ContactForm(forms.Form):
         max_length=10000,
         error_messages={'required': '入力必須項目を入力してください。'},
     )
+    reply_to = forms.CharField(
+        max_length=200,
+        required=False,
+        error_messages={'max_length': '連絡先は200文字以内で入力してください。'},
+    )
+
+    def clean_reply_to(self):
+        reply_to = self.cleaned_data['reply_to']
+
+        # 全角の「＠」「．」で書かれたメールアドレスも弾く
+        if EMAIL_ADDRESS_PATTERN.search(unicodedata.normalize('NFKC', reply_to)):
+            raise forms.ValidationError('連絡先にメールアドレスは入力できません。')
+
+        return reply_to
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        # メールアドレスで弾いた場合はcleaned_dataにreply_toが無いため、エラーは重ならない
+        if cleaned_data.get('category') in CONTACT_REQUEST_CATEGORIES and cleaned_data.get('reply_to') == '':
+            self.add_error('reply_to', '連絡先を入力してください。')
+
+        return cleaned_data
 
 
 class EditorReportForm(forms.Form):
