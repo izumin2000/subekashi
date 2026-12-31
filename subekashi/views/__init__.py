@@ -41,4 +41,5 @@ from subekashi.views.api.songlink import SongLinkAPI
 from subekashi.views.top import TopView
 from subekashi.views.components.song_cards import song_cards
 from subekashi.views.components.song_guessers import song_guessers
+from subekashi.views.components.top_songs import top_songs
 from subekashi.views.components.toast import toast

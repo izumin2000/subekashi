@@ -13,6 +13,24 @@ from article.models import Article
 import random
 
 
+# トップ画面の曲の一覧（新着・投稿予定・未完成）ごとに、対象の曲と表示する曲数を返す
+# TopViewは見出しと読み込み中の高さに曲数を使い、曲のカードはAPI（html/top_songs）で返す（#1345）
+def get_top_songs(cookies):
+    def get_count(cookie_name):
+        count = cookies.get(cookie_name, "5")
+        # cookieが不正な値の場合はデフォルトの5曲とする
+        return int(count if count in ALLOWED_SETTING_VALUES[cookie_name] else "5")
+
+    songs = Song.get_for_range(cookies.get("songrange", "subeana"), cookies.get("jokerange", "off"))
+    return {
+        "new": (songs.order_by('-id'), get_count("is_shown_new")),
+        # 投稿予定はYouTubeの投稿日が未来の曲を、投稿日の早い順に表示する（#376）
+        "upcoming": (songs.filter(upload_time__gt=timezone.now()).order_by('upload_time', 'id'), get_count("is_shown_upcoming")),
+        # 未完成の曲は新しい曲に多いため、新しい順にすると、件数を数えるときに表示する曲数へ早く達して打ち切れる
+        "lack": (songs.filter(filter_by_lack()).order_by('-id'), get_count("is_shown_lack")),
+    }
+
+
 @method_decorator(never_cache, name='dispatch')
 class TopView(View):
     def get(self, request):
@@ -60,32 +78,10 @@ class TopView(View):
             search_form_context, _ = get_search_form_context(request, {})
             context.update(search_form_context)
 
-        songrange = request.COOKIES.get("songrange", "subeana")
-        jokerange = request.COOKIES.get("jokerange", "off")
-
-        songInsL = Song.get_for_range(songrange, jokerange)
-
-        # 新着の表示設定
-        new_count = int(request.COOKIES.get("is_shown_new", "5"))
-        if new_count > 0:
-            context["songInsL"] = songInsL.order_by('-id')[:new_count]
-
-        # 投稿予定の表示設定（YouTubeの投稿日が未来の曲を、投稿日の早い順に表示する、#376）
-        upcoming_count = request.COOKIES.get("is_shown_upcoming", "5")
-        # cookieが不正な値の場合はデフォルトの5曲とする
-        if upcoming_count not in ALLOWED_SETTING_VALUES["is_shown_upcoming"]:
-            upcoming_count = "5"
-        upcoming_count = int(upcoming_count)
-        if upcoming_count > 0:
-            context["upcomingInsL"] = songInsL.filter(upload_time__gt=timezone.now()).order_by('upload_time', 'id')[:upcoming_count]
-
-        # 未完成の表示設定
-        lack_count = int(request.COOKIES.get("is_shown_lack", "5"))
-        if lack_count > 0:
-            lackInsL = list(songInsL.filter(filter_by_lack()))
-            if lackInsL:
-                lackInsL = random.sample(lackInsL, min(lack_count, len(lackInsL)))
-                context["lackInsL"] = lackInsL
+        # 曲のカードは表示後にAPIから取得するため、ここでは表示する曲数のみを数える（#1345）
+        context["song_counts"] = {
+            name: songs[:count].count() for name, (songs, count) in get_top_songs(request.COOKIES).items()
+        }
 
         # 作成された歌詞の表示設定
         is_ai_shown = request.COOKIES.get("is_shown_ai", "on") == "on"

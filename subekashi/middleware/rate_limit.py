@@ -10,7 +10,7 @@ class RatelimitMiddleware(MiddlewareMixin):
             return None
 
         response = JsonResponse({'error': 'Rate limit exceeded'}, status=429)
-        # 制限はすべて秒単位（2回/秒）のため、1秒後に再試行させる
+        # 制限はすべて秒単位のため、1秒後に再試行させる
         response['Retry-After'] = '1'
         response['Cache-Control'] = 'no-store'
         return response

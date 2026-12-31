@@ -50,6 +50,13 @@ class GetAuthorTest(TestCase):
         self.assertNotIn("<script>", result)
         self.assertIn("&lt;script&gt;", result)
 
+    def test_prefetched_authors_do_not_query(self):
+        song = Song.objects.create(title="作者ありの曲")
+        song.authors.add(Author.objects.create(name="テスト作者"))
+        song = Song.objects.prefetch_related("authors").get()
+        with self.assertNumQueries(0):
+            self.assertIn("テスト作者", get_author(song))
+
 
 class GetUrlTest(TestCase):
     """get_url() のテスト"""
@@ -73,6 +80,13 @@ class GetUrlTest(TestCase):
         self.assertIn(f'href="{link.url}"', result)
         self.assertIn("fa-youtube", result)
         self.assertNotIn("URL未登録", result)
+
+    def test_link_url_is_escaped(self):
+        song = Song.objects.create(title="URLに引用符を含む曲")
+        self._add_link(song, 'https://x.com/a"><meta data-probe="1')
+        result = get_url(song)
+        self.assertNotIn("<meta", result)
+        self.assertIn('href="https://x.com/a&quot;&gt;&lt;meta data-probe=&quot;1"', result)
 
     def test_flag_icons(self):
         cases = [
