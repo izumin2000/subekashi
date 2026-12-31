@@ -2904,6 +2904,7 @@ URL生成は`get_urls()`に分離しており、ファイル出力・`collectsta
 | 作者1人 | `song.authors` に1件 | 作者名と作者ページへのリンクを表示 |
 | 作者2人以上 | `song.authors` に2件以上 | 「合作」を表示 |
 | 作者名の特殊文字 | `name="<script>"` | HTMLエスケープされる |
+| prefetch済みの作者はクエリを発行しない（#1401） | 作者1人の曲を `prefetch_related("authors")` で取得して呼ぶ | 作者名を表示し、クエリは0件 |
 
 #### 15-2. `get_url(song)`（#1218、#1229）
 

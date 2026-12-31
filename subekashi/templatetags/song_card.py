@@ -21,11 +21,12 @@ def get_author(song):
     authors = song.authors.all()
 
     # 合作の場合
-    if authors.count() >= 2:
+    if len(authors) >= 2:
         return mark_safe(f'<i class="fas fa-user-friends"></i>合作')
-    
+
     # 作者不明なら
-    author = authors.first()
+    # first()はprefetchの結果を使わず曲ごとにクエリを発行するため、添字で取り出す（#1401）
+    author = authors[0] if authors else None
     if author is None:
         send_discord(ERROR_DISCORD_URL, f"作者が不明です： {ROOT_URL}/songs/{song.id}")
         return mark_safe('<i class="fas fa-user"></i>作者不明')

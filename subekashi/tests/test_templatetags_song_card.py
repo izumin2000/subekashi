@@ -1,7 +1,7 @@
 """
 song_card テンプレートタグのテスト
 
-get_author(): 作者0人・1人・2人以上（合作）の表示分岐を検証する。
+get_author(): 作者0人・1人・2人以上（合作）の表示分岐と、作者をprefetchした曲ではクエリを発行しないことを検証する（#1401）。
 get_url(): 曲のフラグのアイコンと、URLのアイコン・URL未登録の表示分岐、両者の間の縦線を検証する。
 PC幅で隠すインスト曲のアイコンと、スマホ幅で三点リーダーにまとめるアイコンのクラスも検証する（#1229）。
 get_lyrics(): 歌詞・インスト曲・歌詞未登録の表示分岐と、歌詞の登録が不要な曲に「歌詞未登録」を出さないことを検証する（#1253）。
@@ -49,6 +49,13 @@ class GetAuthorTest(TestCase):
         result = get_author(song)
         self.assertNotIn("<script>", result)
         self.assertIn("&lt;script&gt;", result)
+
+    def test_prefetched_authors_do_not_query(self):
+        song = Song.objects.create(title="作者ありの曲")
+        song.authors.add(Author.objects.create(name="テスト作者"))
+        song = Song.objects.prefetch_related("authors").get()
+        with self.assertNumQueries(0):
+            self.assertIn("テスト作者", get_author(song))
 
 
 class GetUrlTest(TestCase):
