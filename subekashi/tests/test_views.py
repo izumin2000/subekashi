@@ -6609,11 +6609,11 @@ class ContactViewTest(TestCase):
         options = soup.select("select#category option:not([disabled])")
         self.assertEqual(
             [option["value"] for option in options],
-            ["不具合の報告", "提案", "質問", "曲の限定公開化依頼", "名義の掲載拒否", "その他"],
+            ["不具合の報告", "提案", "質問", "記事投稿", "曲の限定公開化依頼", "名義の掲載拒否", "その他"],
         )
         self.assertEqual(
             [option["value"] for option in options if option.has_attr("data-reply-required")],
-            ["曲の限定公開化依頼", "名義の掲載拒否"],
+            ["記事投稿", "曲の限定公開化依頼", "名義の掲載拒否"],
         )
         reply_to = soup.select_one("#contact-form input#reply_to")
         self.assertEqual(reply_to["maxlength"], "200")
@@ -6667,6 +6667,33 @@ class ContactViewTest(TestCase):
         self.assertIn("詳細：質問の詳細", text)
         self.assertIn("連絡先：あり（管理サイトで確認してください）", text)
         self.assertNotIn("secret_account", text)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_article_category_is_saved_as_public(self, mock_send_discord):
+        # 記事投稿は連絡先が必須だが、依頼の種類と違い非公開にはしない（#1354）
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "記事投稿", "detail": "記事の本文", "reply_to": "@secret_account"},
+        )
+        self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
+        contact = Contact.objects.get()
+        self.assertEqual(contact.reply_to, "@secret_account")
+        self.assertFalse(contact.is_private)
+        text = mock_send_discord.call_args.args[1]
+        self.assertIn("種類：記事投稿", text)
+        self.assertIn("詳細：記事の本文", text)
+        self.assertNotIn("secret_account", text)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_article_category_without_reply_to_is_rejected(self, mock_send_discord):
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "記事投稿", "detail": "記事の本文"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result"], "連絡先を入力してください。")
+        self.assertFalse(Contact.objects.exists())
+        mock_send_discord.assert_not_called()
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
     def test_post_without_required_reply_to_is_rejected(self, mock_send_discord):

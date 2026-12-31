@@ -734,10 +734,10 @@ A -`past`-> B -`spell`-> C -`abbr`-> D とつながり、DとEは`another`での
 | categoryが空 | `category=""`, `detail="内容"` | `is_valid() == False`、エラーメッセージあり |
 | detailが空 | `category="質問"`, `detail=""` | `is_valid() == False`、エラーメッセージあり |
 | 不正なcategory値 | `category="不正な選択肢"` | `is_valid() == False` |
-| 全ての種類 | `category`が「不具合の報告」「提案」「質問」「曲の限定公開化依頼」「名義の掲載拒否」「その他」、`reply_to="@sample_account"` | いずれも `is_valid() == True`（#1239で追加した「削除の取り消し」は、曲のページのボタンで取り消すようにしたため削除した。#1264） |
+| 全ての種類 | `category`が「不具合の報告」「提案」「質問」「記事投稿」「曲の限定公開化依頼」「名義の掲載拒否」「その他」、`reply_to="@sample_account"` | いずれも `is_valid() == True`（#1239で追加した「削除の取り消し」は、曲のページのボタンで取り消すようにしたため削除した。#1264） |
 | detailが10000文字丁度 (#1085) | `detail="あ" * 10000` | `is_valid() == True` |
 | detailが10000文字超 (#1085) | `detail="あ" * 10001` | `is_valid() == False` |
-| 依頼の種類は連絡先が必須（#1400） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to`が空・半角空白のみ・全角空白のみ | `is_valid() == False`、`"連絡先を入力してください。"` |
+| 連絡先が必須の種類（#1400、#1354） | `category`が「記事投稿」「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to`が空・半角空白のみ・全角空白のみ | `is_valid() == False`、`"連絡先を入力してください。"` |
 | それ以外の種類は連絡先が任意（#1400） | `category`が「不具合の報告」「提案」「質問」「その他」、`reply_to`なし | `is_valid() == True`、`cleaned_data["reply_to"] == ""` |
 | 連絡先のメールアドレス（#1400） | 半角・全角・日本語ドメインのメールアドレス、文中や他の連絡先と一緒に書いたもの（任意・必須の両方の種類） | `is_valid() == False`、エラーは`"連絡先にメールアドレスは入力できません。"`だけ（必須の種類でも「入力してください」は重ねない） |
 | 連絡先のアカウント名（#1400） | `@sample_account`、日本語の直後の`@sample.account`、XやMisskeyのURL、`sample#1234` | `is_valid() == True`（`@`を含んでもメールアドレスの形でなければ通す） |
@@ -1121,11 +1121,13 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | POST: 不正な入力では編集者を作らない（#1342） | `detail` 未入力 | `Editor`は作られない |
 | POST: Discordへの送信に失敗しても紐づく（#1342） | `send_discord`が`False`を返す | `Contact`は保存済みで、`Contact.editor`は紐づいたまま |
 | POST: Discordの通知に管理サイトのURL（#1342） | `send_discord`をモックして正常なPOST | 依頼の2種類以外の通知に、種類・詳細・暗号化したIP・`Contact`の変更画面のURL・`Editor`の変更画面のURL（BANする画面）が含まれる。連絡先が無い場合は「連絡先：なし」 |
-| 種類の選択肢と連絡先の欄（#1400） | GETリクエスト | 「不具合の報告」「提案」「質問」「曲の限定公開化依頼」「名義の掲載拒否」「その他」の順に並び、依頼の2つだけに`data-reply-required`がある。`#contact-form`に`input#reply_to`（`maxlength="200"`、`required`なし）がある |
+| 種類の選択肢と連絡先の欄（#1400、#1354） | GETリクエスト | 「不具合の報告」「提案」「質問」「記事投稿」「曲の限定公開化依頼」「名義の掲載拒否」「その他」の順に並び、「記事投稿」と依頼の2つだけに`data-reply-required`がある。`#contact-form`に`input#reply_to`（`maxlength="200"`、`required`なし）がある |
 | クエリで依頼の種類を選んで開く（#1400） | `?category=名義の掲載拒否` | 「名義の掲載拒否」が選択される |
 | POST: 依頼の種類は非公開で保存（#1400） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to=" @sample_account "` | 302。`Contact.reply_to`は前後の空白を除いた値で保存され、`is_private=True` |
 | POST: 依頼の種類のDiscordの通知（#1400） | `category="名義の掲載拒否"` | 通知は、種類・「内容は管理サイトで確認してください」・`Contact`の変更画面のURLだけ。Discordは一般公開しているため、詳細・連絡先・IP・`Editor`の変更画面のURLを含まない |
 | POST: Discordの通知に連絡先を出さない（#1400） | `category="質問"`、`reply_to`あり | `is_private=False`。通知に詳細と「連絡先：あり（管理サイトで確認してください）」が含まれ、連絡先の値は含まれない |
+| POST: 記事投稿は公開で保存（#1354） | `category="記事投稿"`、`reply_to="@secret_account"` | 302。`is_private=False`で保存し、Discordの通知に種類と詳細を含める（連絡先は含めない） |
+| POST: 記事投稿で連絡先が無い（#1354） | `category="記事投稿"`、`reply_to`なし | HTTP 200、`context["result"]`が「連絡先を入力してください。」。`Contact`は作られず、Discordに送信されない |
 | POST: 依頼の種類で連絡先が無い（#1400） | `category="名義の掲載拒否"`、`reply_to`なし | HTTP 200、`context["result"]`が「連絡先を入力してください。」。`Contact`・`Editor`は作られず、Discordに送信されない |
 | POST: 連絡先がメールアドレス（#1400） | `reply_to="user@example.com"` | HTTP 200、`context["result"]`が「連絡先にメールアドレスは入力できません。」。`Contact`・`Editor`は作られず、Discordに送信されない |
 | 連絡先は公開しない（#1400） | 連絡先のある回答済みのお問い合わせのGET | ページに連絡先が含まれない |
