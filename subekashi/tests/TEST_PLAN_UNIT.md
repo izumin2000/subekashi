@@ -1790,7 +1790,7 @@ sitemap.xmlは本番で`const`コマンド（`sitemap`コマンドと`collectsta
 | --- | --- | --- |
 | llms.txtを直接返す | GETリクエスト | HTTP 200、`Content-Type`が`text/plain; charset=utf-8`で、`# 全て歌詞の所為です。`で始まり、「公開API（読み取り専用）」「使わないAPI」の節がある |
 | routerのAPIを正しい節に載せる | `defaultRouter`に登録された`ReadOnlyModelViewSet`・それ以外（`ai`・`ad`は更新を受け付ける） | 読み取り専用のものは「公開API」にだけ、それ以外は「使わないAPI」にだけ`` `/api/<prefix>/` ``が載る |
-| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/ai/swap/`・`api/news/`・`api/html/toast`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
+| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/ai/swap/`・`api/news/`・`api/html/song_cards`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
 | 返す項目をすべて載せる | 公開APIそれぞれのシリアライザの項目 | そのAPIの説明に、全ての項目名が載る |
 | 絞り込みのパラメータをすべて載せる | 公開APIの`filterset_fields`・`filterset_class`のパラメータ（`song`・`author`・`editor`・`word`・`hinshi`・`katsuyou`・`songrange`・`tag`） | そのAPIの説明の「絞り込み」の行に載る（`tag`のようにレスポンスの項目と同じ名前でも、項目の一覧だけでは通らない） |
 | 曲の検索のパラメータをすべて載せる | `SongFilter.base_filters`の全てと`page`・`size` | 曲のAPIの説明に載る |

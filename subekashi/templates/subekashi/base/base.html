@@ -1,7 +1,6 @@
 {% load static %}
 {% load description %}
 {% load ogp %}
-{% load toast %}
 
 <!DOCTYPE html>
 
@@ -48,7 +47,6 @@
             {% include './aside.html' %}
         {% endif %}
         <main>
-            {% get_toast toast_type toast_text %}
             <div id="toast-container"></div>
             {# 本文の幅（#mainarticle）に収めず、画面の幅いっぱいに表示する内容 #}
             {% block first_view %}{% endblock %}
