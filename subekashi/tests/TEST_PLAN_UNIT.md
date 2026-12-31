@@ -448,6 +448,48 @@ URLの重複を許可したことを知らせるDiscordテキストを作る。
 | --- | --- | --- |
 | テキストの内容 | SongLinkと`ip` | 「重複許可したURL：」で始まり、URL・`{ROOT_URL}/songs/?url=<URL>`・`{ROOT_URL}/admin/subekashi/songlink/<id>`・`IP：<ip>`を含む |
 
+#### 2-16. `get_vocal_base_title(title)`（#1376）
+
+タイトルの「off vocal」「inst」「on vocal」などの部分以降を除いたタイトルを返す。
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| 括弧のオフボの語 | `"曲 (off vocal)"`・`"曲【オフボーカル】"`・`"曲[Inst]"`・`"曲（Instrumental）"`・`"曲（オフボ版）"`・`"曲（インスト）"` など | `"曲"` |
+| 括弧のないオフボの語 | `"曲off vocal"`・`"曲inst"`・`"曲 - instrumental"`・`"曲_off"`・`"曲.inst"`・`"曲　インスト音源"`・`"曲　カラオケ用"` など | `"曲"`（直前の区切りも除く） |
+| 後ろに注記がある | `"静寂[instrumental]（歌詞付き）"`、`"埖ノ世 offvocal ｛respect｝"` | `"静寂"`、`"埖ノ世"` |
+| オンボの語 | `".. 耳コピ　On vocal"`、`"耳コピ　オンボーカル"`、`"ピアノアレンジ【ON VOCAL】#投稿"` | `".. 耳コピ"`、`"耳コピ"`、`"ピアノアレンジ"` |
+| 記号のタイトル | `".. off vocal"`、`"- off vocal"`、`"(myself)_inst"` | `".."`、`"-"`、`"(myself)"` |
+| 別の語の一部 | `"[instant]"`・`"鹿 dropoff"`・`"Peel offPeeloff"`・`"曲 インストール"`・`"Babylon vocal"`・`"オンボロ"` など | そのまま |
+
+#### 2-17. `is_off_vocal(song)`（#1376）
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| オフボカテゴリ | `category="offv"`、タイトル`"曲"` | `True` |
+| タイトルにオフボの語 | `category="song"`、タイトル`"曲 off vocal"` | `True` |
+| それ以外 | `is_inst=True`の`"曲"`、`"曲 on vocal"` | `False`（インスト曲はオフボーカル版とみなさない） |
+
+#### 2-18. `get_on_and_off_vocal_songs(song)`（#1376）
+
+| テストケース | 入力 | 期待結果 |
+| --- | --- | --- |
+| 双方向 | 同じ名義の`"鏡"`と`"鏡 (Instrumental)"`（オフボ） | `"鏡"`は`([], [オフボ])`、オフボは`([鏡], [])` |
+| 同じタイトルのオフボカテゴリ | `"帯化"`（曲）と`"帯化"`（オフボ） | 双方向にリンクする |
+| カテゴリがオフボでない | `"虚偽"`と`"虚偽inst"`（どちらも曲） | リンクする |
+| オンボの表記 | `"耳コピ Off vocal"`と`"耳コピ　On vocal"` | リンクする |
+| 候補が複数 | `"弊履"`2曲とオフボ2曲 | 反対側の曲を全て返す |
+| 同じ側どうし | オフボどうし、オンボどうし | リンクしない |
+| short版どうし | `"鏡"`・`"鏡[short]"`・`"鏡 off vocal"`・`"鏡[short] off vocal"` | short版はshort版と、full版はfull版とだけリンクする |
+| shortの表記の違い | `"並べ唄  (short)"`と`"並べ唄[short] (Instrumental)"` | リンクする |
+| shortがオフボの語より後ろ | `"鏡[short]"`と`"鏡 inst (short)"` | リンクする |
+| shortの後ろの注記 | `"鏡[short]"`・`"鏡[short] Remake"`・`"鏡[short] 耳コピ"`と`"鏡[short] Off Vocal"` | `"鏡[short]"`のみ返す |
+| fullの表記 | `"relix[full]"`と`"relix off vocal"` | リンクする |
+| 大文字小文字 | `"λ abc"`・`"Λ ABC"`と`"Λ abc inst"` | `"Λ ABC"`のみ返す（英字だけ区別しない） |
+| 名義が違う | 別の名義の`"鏡"` | リンクしない |
+| 別名でつながっている名義 | `alias_type="another"`の名義の`"鏡"` | 双方向にリンクする |
+| タイトルがオフボの語だけ | `""`と`"off vocal - 第一期"` | リンクしない |
+| 作者がいない | 作者が未設定の`"鏡"`と`"鏡 inst"` | `([], [])` |
+
 ---
 
 ### 3. `lib/query_filters.py` — クエリフィルター
@@ -999,6 +1041,8 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | short 版・full 版がない曲（#667） | 関係する曲がない | 「full版」「short版」の行が表示されない |
 | タイトルのエスケープ（#667） | full 版のタイトルが `<b>曲</b>` | リンクのタイトルがエスケープされて表示される |
 | 結合文字だけのタイトル（#1371） | 同じ名義の full 版のタイトルが結合文字 `U+0307` だけ、short 版が `U+0307[short]` | full 版・short 版へのリンクのテキストに、土台の点線の丸（`U+25CC`）が前に付く（`<a href="...">◌̇</a>`・`<a href="...">◌̇[short]</a>`）。付けないとリンクの幅が0になり押せない。幅はPlaywrightで確認 |
+| オンボーカル版・オフボーカル版の曲（#1376） | 同じ名義の`詳細テスト曲`と`詳細テスト曲 (Instrumental)`（オフボ） | 元の曲のsong-infoに「オフボ版」の行、オフボの曲に「オンボ版」の行があり、相手の曲ページへのリンクが表示される |
+| オンボーカル版・オフボーカル版がない曲（#1376） | 関係する曲がない | 「オンボ版」「オフボ版」の行が表示されない |
 | 年表で見るボタン（#1269） | `SongTimeline`（`sheet_id=123`・`row=45`・`is_lyrics_blank=False`）がある曲、`GOOGLE_SHEETS_SPREADSHEET_ID`を設定 | 「編集履歴」の右隣に、`https://docs.google.com/spreadsheets/d/<スプレッドシートのID>/edit#gid=123&range=45:45`（シートの45行目を選択した状態）を新しいタブで開く「年表で見る」ボタン（`fas fa-table`）を表示する。「年表に登録する」は表示しない |
 | 年表に登録するボタン（#1269） | `is_lyrics_blank=True`（URL列で一致した行の歌詞列が空） | 「編集履歴」の右隣に、`#gid=123&range=O45`（歌詞列のセル。行を選択したまま貼り付けると行の全てのセルに入るため）を開く「年表に登録する」ボタン（`fas fa-table`と、検索フォームの`small-icon`と同じく小さくして5px空けた`fas fa-exclamation`、`id="timeline-register"`、`data-song-url="<ROOT_URL>/songs/<id>/"`）を表示し、「年表で見る」は表示しない。クリックすると曲のページのURLをコピーしてから年表を新しいタブで開き、開いたタブの`opener`を外す。コピーを待った後の`window.open`はSafari（特にiOS）でポップアップとしてブロックされることがあるため、`null`が返ればこのタブで年表を開く（nonce付きのscriptの`addEventListener`。`window.open`が`null`を返す場合も含めて動作はPlaywrightで確認） |
 | 年表に載っていない曲（#1269） | `SongTimeline`が無い曲 | 「年表で見る」「年表に登録する」のボタンを表示しない |

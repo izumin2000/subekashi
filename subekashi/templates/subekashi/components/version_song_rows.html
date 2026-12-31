@@ -1,0 +1,11 @@
+{% load song_title %}
+{% for version_song in songs %}
+    <tr>
+        <td>
+            <i class="{{ icon }}"></i><p class="icon-p">{{ label }}</p>
+        </td>
+        <td class="sansfont">
+            <a href="{% url 'subekashi:song' version_song.id %}">{{ version_song.title|visible_title }}</a>
+        </td>
+    </tr>
+{% endfor %}

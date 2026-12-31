@@ -66,26 +66,10 @@
                 </td>
             </tr>
         {% endfor %}
-        {% for full_song in full_songs %}
-            <tr>
-                <td>
-                    <i class="fas fa-expand-alt"></i><p class="icon-p">full版</p>
-                </td>
-                <td class="sansfont">
-                    <a href="{% url 'subekashi:song' full_song.id %}">{{ full_song.title|visible_title }}</a>
-                </td>
-            </tr>
-        {% endfor %}
-        {% for short_song in short_songs %}
-            <tr>
-                <td>
-                    <i class="fas fa-compress-alt"></i><p class="icon-p">short版</p>
-                </td>
-                <td class="sansfont">
-                    <a href="{% url 'subekashi:song' short_song.id %}">{{ short_song.title|visible_title }}</a>
-                </td>
-            </tr>
-        {% endfor %}
+        {% include "subekashi/components/version_song_rows.html" with songs=full_songs icon="fas fa-expand-alt" label="full版" %}
+        {% include "subekashi/components/version_song_rows.html" with songs=short_songs icon="fas fa-compress-alt" label="short版" %}
+        {% include "subekashi/components/version_song_rows.html" with songs=on_vocal_songs icon="fas fa-microphone" label="オンボ版" %}
+        {% include "subekashi/components/version_song_rows.html" with songs=off_vocal_songs icon="fas fa-microphone-slash" label="オフボ版" %}
         {% if flags or category or song.prush %}
             <tr id="tags">
                 <td>
