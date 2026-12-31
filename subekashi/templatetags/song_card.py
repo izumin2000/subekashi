@@ -1,5 +1,6 @@
 from django import template
 from django.urls import reverse
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.template.loader import render_to_string
 from subekashi.lib.url import get_all_media
@@ -109,7 +110,8 @@ def get_url(song):
     # URLを登録しているのなら
     for link in active_links:
         icon = get_all_media(link.url)["icon"]
-        link_tags += f'<a href="{link.url}" target="_blank">{icon}</a>'
+        # URLは利用者の入力値で、"を含んでいても保存できるためエスケープする
+        link_tags += f'<a href="{escape(link.url)}" target="_blank">{icon}</a>'
 
     flag_tags = get_flag_icons(song, bool(link_tags))
     return mark_safe(f'<object>{flag_tags}{link_tags}</object>')

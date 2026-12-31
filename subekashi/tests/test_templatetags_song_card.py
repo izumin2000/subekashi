@@ -74,6 +74,13 @@ class GetUrlTest(TestCase):
         self.assertIn("fa-youtube", result)
         self.assertNotIn("URL未登録", result)
 
+    def test_link_url_is_escaped(self):
+        song = Song.objects.create(title="URLに引用符を含む曲")
+        self._add_link(song, 'https://x.com/a"><meta data-probe="1')
+        result = get_url(song)
+        self.assertNotIn("<meta", result)
+        self.assertIn('href="https://x.com/a&quot;&gt;&lt;meta data-probe=&quot;1"', result)
+
     def test_flag_icons(self):
         cases = [
             ({"is_questionable": True}, "fas fa-question", "界隈曲?"),

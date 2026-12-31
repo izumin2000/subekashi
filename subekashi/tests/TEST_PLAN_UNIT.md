@@ -2925,6 +2925,7 @@ URL生成は`get_urls()`に分離しており、ファイル出力・`collectsta
 | --- | --- | --- |
 | URL未登録 | フラグなし・`song.links` が空 | 「URL未登録」と曲の編集ページへのリンクを表示し、フラグのアイコンは出ない |
 | URLあり | `song.links` にYouTubeのURL | URLへのリンクとYouTubeのアイコンを表示し、「URL未登録」は出ない |
+| URLの特殊文字 | `song.links` に `"`・`>`・`<` を含むURL | `href` の中でHTMLエスケープされ、タグが入らない（編集画面はこのようなURLも保存できる） |
 | 各フラグのアイコン | `is_questionable`・`is_draft`・`is_original`・`is_joke`・`is_inst`（歌詞あり）・`is_deleted`・`is_special`・`is_limited` のいずれかが `True`、または `is_subeana=False` | 曲ページのタグと同じクラス・`title` の `<i>` タグが出て、ほかのフラグのアイコンは出ない |
 | フラグなし | すべてのフラグが既定値・URLあり | フラグのアイコンは出ない |
 | 界隈曲?の非すべあな曲 | `is_questionable=True`・`is_subeana=False` | 界隈曲?のアイコンだけが出て、非すべあな模倣曲のアイコンは出ない |
