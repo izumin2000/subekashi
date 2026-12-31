@@ -437,6 +437,15 @@ curl -X PATCH https://lyrics.imicomweb.com/api/song/{song_id}/ \
 ### 完全に削除する
 `python manage.py delete <song_id>`を実行します。曲のURLは「削除された曲のURL」（`SongLink.is_removed`がTrue）になり、再び登録できなくなります。URLを登録できるままにする場合は、`--keep-links`を付けます。
 
+## 死活監視（管理者向け）
+GitHub Actions（`.github/workflows/healthcheck.yml`）が15分ごとに本番の`/health/`にアクセスします。`/health/`は、アプリが応答してDBに接続できれば200を返します。30秒空けて3回とも失敗すると、Discordに通知します。復旧するまで、実行のたびに通知されます。
+
+通知先は、リポジトリの Settings → Secrets and variables → Actions に、`ERROR_DISCORD_URL`という名前でDiscordのWebhook URLを登録してください。
+
+- 通知を試すには、Actionsの「Health Check」の「Run workflow」で、URLに存在しないページを指定して実行します
+- 定期実行は、混雑時に遅れたり抜けたりすることがあります
+- リポジトリの活動が60日間ないと、定期実行が自動で無効になります。「Health Check」の「Enable workflow」で再開してください
+
 ## コントリビューション
 全て歌詞の所為です。ではプルリクエストを積極的に受け入れています。  
 主に以下のことをやっていただけると嬉しいです。  

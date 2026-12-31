@@ -25,6 +25,7 @@ from subekashi.views.api.news import NewsAPIView
 from subekashi.views.api.open_data import AuthorAPI, PrushAPI, HistoryAPI, ContactAPI, WordAPI, StatsAPI, ArticleAPI
 from subekashi.views.errors import *
 from subekashi.views.file import *
+from subekashi.views.health import health
 from subekashi.views.ogp import ogp_image
 from subekashi.views.songs import SongsView
 from subekashi.views.stats import StatsView

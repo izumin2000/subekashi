@@ -1474,6 +1474,20 @@ MIDIキーボードは`navigator.requestMIDIAccess`をモックし（`onmidimess
 | 操作6 | 同じIPから`/api/html/top_songs`を呼び続けた状態でトップ画面を開く |
 | 検証6 | 5回とも429になった後、各欄に失敗のメッセージが表示される |
 
+### 36. 死活監視のフロー（#1359）
+
+**テストファイル**: `tests/test_views.py`（`HealthViewTest`）。GitHub Actionsのワークフロー（`.github/workflows/healthcheck.yml`）はDjangoテストでは実行できないため、mainにマージして本番に反映した後、手動で確認する。
+
+GitHub Actionsが15分ごとに本番の`/health/`を確認し、30秒空けて3回とも200以外なら、Discord（Secretの`ERROR_DISCORD_URL`）に通知して実行を失敗にする。
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | 本番に`/health/`が反映され、リポジトリのSecretに`ERROR_DISCORD_URL`を登録している |
+| 操作1 | Actionsの「Health Check」を、URLを空欄にして「Run workflow」で実行する |
+| 検証1 | 実行が成功し、Discordに通知が来ない |
+| 操作2 | URLに存在しないページ（`https://lyrics.imicomweb.com/health-test/`）を指定して実行する |
+| 検証2 | 3回確認した後に実行が失敗し、Discordに状態コード（404）・確認したURL・実行結果のURLが通知される |
+
 ---
 
 ## テスト実装の方針

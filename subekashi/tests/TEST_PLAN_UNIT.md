@@ -1880,6 +1880,16 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | manifestの内容 | `site.webmanifest` | `name`が`全て歌詞の所為です。`、`short_name`が`すべかし`、`theme_color`が`#000000`、`background_color`が`#111111`で、`icons`の`sizes`が`192x192`・`512x512` |
 | manifestのアイコンの画像 | `icons`の各要素 | `src`の画像があり、実際のサイズと形式が`sizes`・`type`と一致する |
 
+#### 7-23. `health` (`/health/`)（#1359）
+
+死活監視（`.github/workflows/healthcheck.yml`）が本番の状態を確認するURL。ワークフローはDjangoテストでは実行できないため、結合テスト計画書の36の手順で確認する。
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| 正常 | `/health/`にGET | DBに`SELECT 1`を実行し、ステータス200で`ok`（`text/plain`）を返す |
+| キャッシュさせない | `/health/`にGET | `Cache-Control`に`no-store`が含まれる（監視が古い結果を受け取らない） |
+| DBに接続できない | DB接続で`OperationalError`が発生する状態でGET | ステータス503で`error`を返し、`no-store`が付き、エラーがログに出る |
+
 ---
 
 ### 8. REST API ビュー
