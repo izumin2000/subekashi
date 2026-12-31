@@ -1490,7 +1490,23 @@ GitHub Actionsが15分ごとに本番の`/health/`を確認し、30秒空けて3
 
 ---
 
-### 37. 曲ページのオンボーカル版・オフボーカル版のリンクフロー（#1376）
+### 37. すべあな界隈曲の再生リストへの追加フロー（#1372）
+
+**テストファイル**: `tests/test_management_commands.py`（`PlaylistCommandFlowTest`）
+
+YouTube Data APIのクライアント（`build`）だけをモックし、`playlist`コマンド・`lib/youtube_playlist.py`・`lib/youtube.py`・DBを通して確認する。実際の再生リストへの追加はDjangoテストでは確認できないため、OAuthの認証情報を設定した環境で`manage.py playlist --limit 1`を実行して確認する。
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | 対象の曲が、2019年の動画の曲3曲と2020年の動画の曲1曲。2019年・2020年の再生リストは空で、1本に2件まで追加できる |
+| 操作1 | `manage.py playlist --limit 1` |
+| 検証1 | 投稿日時が最も古い曲の動画が1本目の再生リストに追加される |
+| 操作2 | `manage.py playlist` |
+| 検証2 | 追加済みの動画は追加し直さず、続きから投稿年の再生リストに追加する。2019年が満杯になっても2020年の曲は追加し、通知して`CommandError`で終える |
+
+---
+
+### 38. 曲ページのオンボーカル版・オフボーカル版のリンクフロー（#1376）
 
 **テストファイル**: `tests/test_views.py`（`SongViewTest`）、`tests/test_lib_song_service.py`（`GetOnAndOffVocalSongsTest`）
 

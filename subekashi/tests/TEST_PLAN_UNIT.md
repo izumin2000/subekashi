@@ -2964,6 +2964,34 @@ URL生成は`get_urls()`に分離しており、ファイル出力・`collectsta
 | すでにある曲 | ローカルに同じIDの曲がある | 「ID 5001はすでに存在しています。」を出力し、曲は上書きせず、`Prush`も作らない |
 | `--all`で複数の曲 | プレラ「晩夏プレラ５」の曲が2曲・「年末プレラ３」の曲が1曲・プレラの無い曲が1曲 | `Prush`は2件だけ作られ（同名のプレラを曲ごとに作らない）、各曲に正しいプレラが付く。日付も設定される。`/api/prush/`は1回だけ呼び出す |
 
+#### 14-11. `playlist` コマンド（すべあな界隈曲の動画をYouTubeの再生リストに追加、#1372）
+
+カテゴリが曲のすべあな界隈曲のうち、再生リスト（`SUBEANA_PLAYLIST_IDS`、年→再生リストID）に無い曲の動画を、投稿日時の古い順に1回の実行で50本まで、追加する動画の投稿年（日本時間）の再生リストに追加する。どこまで追加したかはDBに持たず、再生リストにある動画IDから判断する。`lib/youtube_playlist.py`の関数・`get_youtube_api_batch`・`send_discord`・`sleep`はモック化する。
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| 追加する順番と年の振り分け | 投稿日時が2019年1月・2019年12月・2020年の曲 | 古い順に、それぞれの年の再生リストに追加する。OAuthのサービスを使い、Discordには通知しない |
+| 年は追加する動画の投稿日時 | 曲の投稿日時は2020年で動画は2019年・曲の投稿日時が未登録で動画はUTCの2019-12-31 15時 | 前者は2019年、後者は日本時間の2020年の再生リストに追加する |
+| 投稿年が分からない | 曲の投稿日時が未登録で、動画の情報も解析できない | 追加せず、`song_id`を出力してスキップする |
+| 再生リストより古い年 | 最初の再生リストの年より前の動画 | 追加せずにスキップし、Discordには通知しない |
+| 再生リストより新しい年 | 最後の再生リストの年より後の動画が2曲と、それ以前の曲 | 他の曲は追加し、足りない年を1回だけDiscordに通知して`CommandError`を送出する |
+| 対象の曲 | カバー・非すべあな・非公開/削除済み・`is_limited`・削除した曲・YouTubeのURLが無い曲と、通常の曲・ネタ曲かつ下書きの曲 | 通常の曲とネタ曲かつ下書きの曲だけを追加する |
+| 追加済みの曲 | 2019年の再生リストにある動画の曲・2本目の動画が2020年の再生リストにある曲・どちらにも無い曲 | どちらにも無い曲の動画だけを追加する |
+| 1日の本数と続きからの再開 | 対象が51曲で、2回実行 | 1回目は50本、2回目は残りの1本を追加する |
+| `--limit`と公開状況の確認 | `--limit 2`・`YOUTUBE_API_MAX_IDS`を2に差し替え・対象が3曲 | 2本を追加し、公開状況の確認は必要な1回（2本分）だけ呼び出す |
+| `--limit`が1未満 | `--limit 0` | `CommandError`を送出し、追加しない |
+| 非公開・削除の動画 | 公開状況の確認で`{}`の動画がある曲・2本目が公開されている曲・情報を解析できない動画の曲 | `{}`の動画は追加せず、2本目があればそれを追加する。解析できない動画は存在するため追加する |
+| 動画を共有する曲 | 2曲が同じ動画を持つ | 1回だけ追加し、2曲とも追加済みになる |
+| `--dry-run` | 対象が1曲 | 追加せずに曲・年・動画を出力する。OAuthの設定があればOAuthのサービスで読む |
+| OAuthの設定が無い`--dry-run` | `get_oauth_service`が`YoutubeApiUnavailableError`を送出 | APIキーのサービスを使う |
+| 再生リストの取得の失敗 | `get_playlist_video_ids`が`YoutubeApiError`を送出 | 何も追加せず、どの年の再生リストかを添えてDiscordに通知して`CommandError`を送出する（追加済みの動画が分からないまま追加すると重複するため） |
+| 公開状況の確認の失敗 | `get_youtube_api_batch`が`YoutubeApiError`を送出 | 何も追加せず、Discordに通知して`CommandError`を送出する |
+| 1本の動画の追加の失敗 | 1本目の追加が`YoutubeApiError` | 標準エラーに`song_id`を出力して次の曲を追加する。Discordには通知しない |
+| 失敗が続く | `MAX_FAILURES`を2に差し替え・追加が全て`YoutubeApiError` | 2回失敗した時点で打ち切り、Discordに通知して`CommandError`を送出する |
+| クォータ超過・認証エラーなど | 2本目の追加が`YoutubeApiUnavailableError` | すぐに打ち切り、追加できた本数を出力してから、Discordに通知して`CommandError`を送出する |
+| 再生リストが満杯 | 2019年の再生リストへの追加が`PlaylistFullError`で、2019年の曲が2曲と2020年の曲 | 2019年の残りの曲は呼び出さずにスキップし、2020年の曲は追加してから、Discordに通知して`CommandError`を送出する |
+| OAuthの認証情報が無い | `YOUTUBE_OAUTH_*`が空文字列 | APIを呼び出さず、Discordに通知して`CommandError`を送出する |
+
 ---
 
 ### 15. `templatetags/song_card.py` — テンプレートタグ
@@ -4017,6 +4045,26 @@ URLから、公式がiframeでの埋め込みに対応しているサービス�
 
 ---
 
+### 32. `lib/youtube_playlist.py` — YouTubeの再生リストの操作（#1372）
+
+**テストファイル**: `tests/test_lib_youtube_playlist.py`
+
+YouTube Data API（`build`）はモック化する。再生リストへの追加にはOAuth認証が必要なため、`YOUTUBE_OAUTH_CLIENT_ID`・`YOUTUBE_OAUTH_CLIENT_SECRET`・`YOUTUBE_OAUTH_REFRESH_TOKEN`からサービスを作る。`--dry-run`では`YOUTUBE_API_KEY`で公開の再生リストを読み取る。APIのエラーは、再生リストが満杯（`PlaylistFullError`）・動画を変えても失敗し続ける（`YoutubeApiUnavailableError`）・その動画だけの失敗（`YoutubeApiError`）に分ける。
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| OAuthのサービス | 認証情報が全て設定されている／いずれか1つが空 | リフレッシュトークンを持つ認証情報でサービスを作る／`YoutubeApiUnavailableError`を送出し`build`を呼ばない |
+| APIキーのサービス | `YOUTUBE_API_KEY`あり／空 | `developerKey`を渡してサービスを作る／`YoutubeApiUnavailableError`を送出する |
+| 動画IDの取得 | 2ページの再生リスト・空の再生リスト | 全ページの動画IDをsetで返す |
+| 取得の途中で失敗 | 2ページ目が500 | 一部を返さず`YoutubeApiError`を送出する |
+| 動画の追加 | 追加する動画ID | `playlistItems.insert`を再生リストIDと動画IDで呼ぶ。失敗は例外を連鎖させずに`YoutubeApiError`にする |
+| 満杯 | `playlistContainsMaximumNumberOfVideos` | `PlaylistFullError` |
+| 失敗し続けるエラー | クォータ超過・レート制限・APIキーの問題・401・`playlistItemsNotAccessible`・`playlistNotFound`・`RefreshError` | `YoutubeApiUnavailableError` |
+| その動画だけの失敗 | `videoNotFound`・409・500・タイムアウト | `YoutubeApiError`（サブクラスではない） |
+| 認証情報を漏らさない | エラーの元の文字列にAPIキー・トークンがある | メッセージに含まれない（Discordの公開チャンネルに通知されるため） |
+
+---
+
 ## テスト優先度
 
 | 優先度 | 対象 | 理由 |
@@ -4070,6 +4118,7 @@ subekashi/tests/
 ├── test_models.py                  # 実装済み: モデル基本動作
 ├── test_converters.py              # 実装済み: URLコンバータ
 ├── test_lib_youtube.py             # 実装済み: YouTube Data API連携
+├── test_lib_youtube_playlist.py    # 実装済み: YouTubeの再生リストの操作
 ├── test_lib_timeline.py            # 実装済み: すべあな界隈年表の読み取り
 ├── test_lib_timeline_import.py     # 実装済み: すべあな界隈年表からの曲の登録・更新
 ├── test_lib_ogp.py                 # 実装済み: ページごとのOGP画像
