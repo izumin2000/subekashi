@@ -1490,7 +1490,7 @@ GitHub Actionsが15分ごとに本番の`/health/`を確認し、30秒空けて3
 
 ---
 
-### 36. すべあな界隈曲の再生リストへの追加フロー（#1372）
+### 37. すべあな界隈曲の再生リストへの追加フロー（#1372）
 
 **テストファイル**: `tests/test_management_commands.py`（`PlaylistCommandFlowTest`）
 
