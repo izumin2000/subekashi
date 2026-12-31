@@ -17,6 +17,12 @@ VENV_PATH = ''
 
 YOUTUBE_API_KEY = ''
 
+# manage.py playlist でYouTubeの再生リストに動画を追加するためのOAuth認証情報。再生リストを持つチャンネルで認可し、
+# スコープは https://www.googleapis.com/auth/youtube にする。OAuth同意画面の公開ステータスが「テスト」だと、リフレッシュトークンは7日で失効する
+YOUTUBE_OAUTH_CLIENT_ID = ''
+YOUTUBE_OAUTH_CLIENT_SECRET = ''
+YOUTUBE_OAUTH_REFRESH_TOKEN = ''
+
 # manage.py timeline で読み取るすべあな界隈年表のID（URLの /d/ と /edit の間の文字列）と、Google Sheets APIを有効にしたAPIキー。
 # APIキーでは公開されているスプレッドシートの読み取りしかできない
 GOOGLE_SHEETS_SPREADSHEET_ID = '1kkVYxRtlby7KuCcAO4ATT_4ruHUoIYZRN2bDoew8T9w'

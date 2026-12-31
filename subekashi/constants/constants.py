@@ -318,6 +318,24 @@ SONG_CARD_SP_MAX_FLAG_ICONS = 2
 # 全てあなたの所為です。の作者ID
 SUBEANA_AUTHOR_ID = 1
 
+# playlistコマンドですべあな界隈曲の動画を追加するYouTubeの再生リスト（#1372）
+# 再生リストに追加できる本数には上限があるため、動画の投稿年（日本時間）ごとに分ける。2031年以降は年とIDを足す
+SUBEANA_PLAYLIST_IDS = {
+    2018: "PLXgnM18-645k",
+    2019: "PLdq9tTBfTH3c",
+    2020: "PLf_M4-1ptefo",
+    2021: "PLSBG8d3OMKgM",
+    2022: "PLUuC-QCqCFNU",
+    2023: "PLP2cOJLefnXA",
+    2024: "PLemhm9D-oD9E",
+    2025: "PLC7Vem4e_0Uk",
+    2026: "PLSLnKc2AtiII",
+    2027: "PLO0-EwjddfM4",
+    2028: "PLXp9OJNn4Tjo",
+    2029: "PLc4zCVI_lGng",
+    2030: "PLeQUkU_YQ4JM",
+}
+
 # 編集の変更履歴（History.changes）の見出しの行
 EDIT_CHANGES_HEADER = ["種類", "編集前", "編集後"]
 
