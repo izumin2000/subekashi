@@ -1051,8 +1051,8 @@ YouTube Data API は外部サービスのため、`unittest.mock.patch` でモ�
 | 項目 | 内容 |
 | --- | --- |
 | 前提 | YouTubeのURLが登録された、投稿日が昨日・今日の0時・明後日・明日の曲（作成順） |
-| 操作1 | `GET /` |
-| 検証1 | 投稿予定は明日・明後日の曲の順 |
+| 操作1 | `GET /api/html/top_songs`と`GET /` |
+| 検証1 | 投稿予定（`upcoming`）は明日・明後日の曲の順。トップ画面に「もっと見る」がある |
 | 操作2 | `is_saved_select=on`・`search_sort=-view`のcookieで、「もっと見る」のURL（`/songs/?upload_time_gte=<今日>&sort=upload_time&save_select=off`）を`GET` |
 | 検証2 | 投稿日/以降の入力欄に今日の日付が入り、投稿日/早い順が選択される。`search_sort`のcookieは保存されない |
 | 操作3 | 検索画面のフォームの値（`songs.js`の`formToQuery`）と同じ`GET /api/html/song_cards?upload_time_gte=<今日>&sort=upload_time&is_limited=False` |
@@ -1449,6 +1449,30 @@ MIDIキーボードは`navigator.requestMIDIAccess`をモックし（`onmidimess
 | 操作6 | 全ての項目を外す／全ての項目を選ぶ |
 | 検証6 | 外した場合は案内のみ、選んだ場合は全てのフォームが表示され、表示時にスクロールしない |
 | 共通 | 画面幅375pxでも横にはみ出さない。コンソールにCSP違反・JSのエラーが出ない |
+
+---
+
+### 35. トップ画面の曲の一覧の読み込みフロー（#1345）
+
+**テストファイル**: `tests/test_views.py`（`TopViewTest`・`TopSongsViewTest`）。`top.js`の動作と見た目はDjangoテストでは確認できないため、開発サーバーとPlaywrightで確認する。
+
+トップ画面は、新着・投稿予定・未完成の見出しと、曲数分の高さの読み込み中の欄を先に表示し、`top.js`が`/api/html/top_songs`を1回だけ呼んで曲のカードを入れる。
+
+| 項目 | 内容 |
+| --- | --- |
+| 前提 | 新着・投稿予定・未完成の曲がある |
+| 操作1 | `page.route`で`/api/html/top_songs`の応答を止めて、PC幅とスマホ幅（曲数が5曲と15曲）でトップ画面を開き、応答を返す前後の見出しの位置を調べる |
+| 検証1 | 応答の前は読み込み中の表示、後は曲のカードが表示され、見出しの位置は全く変わらない。CSP違反・JSエラーが無い |
+| 操作2 | `/api/html/top_songs`を失敗させて開く |
+| 検証2 | 5回試した後、各欄に「曲の取得に失敗しました。ページを再読み込みしてください。」が表示される |
+| 操作3 | `is_shown_new`・`is_shown_upcoming`・`is_shown_lack`を`0`にして開く |
+| 検証3 | 3つの見出しが無く、`/api/html/top_songs`を呼ばない |
+| 操作4 | 同じブラウザで15個のタブを同時に開く。また、1つの画面で`from`を変えて`exponentialBackoff('html/top_songs', …)`を16件同時に呼び、再試行を重ねる |
+| 検証4 | 429が返っても再試行で全て取得でき、失敗のメッセージは出ない |
+| 操作5 | トップ画面を開いてすぐ検索画面へ移動する |
+| 検証5 | 回数はAPIごとに数えるため、`/api/html/song_cards`は429にならない |
+| 操作6 | 同じIPから`/api/html/top_songs`を呼び続けた状態でトップ画面を開く |
+| 検証6 | 5回とも429になった後、各欄に失敗のメッセージが表示される |
 
 ---
 

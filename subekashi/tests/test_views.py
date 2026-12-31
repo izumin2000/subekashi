@@ -69,28 +69,6 @@ class TopViewTest(TestCase):
         response = self.client.get(reverse("subekashi:top"))
         self.assertEqual(response.status_code, 200)
 
-    def test_song_card_queries_do_not_scale_with_song_count(self):
-        # 曲カードの作者とリンクはまとめて取得し、曲が増えてもクエリ数を変えない（#1401）
-        author = Author.objects.create(name="テスト作者")
-
-        # 歌詞が無いため未完成で、投稿日が未来のため投稿予定。新着と合わせて3つの欄に表示される
-        def create_song():
-            song = Song.objects.create(title="テスト曲", upload_time=timezone.now() + timedelta(days=1))
-            song.authors.add(author)
-            SongLink.objects.create(url=f"https://youtu.be/song{song.id:07d}").songs.add(song)
-
-        create_song()
-        with CaptureQueriesContext(connection) as ctx_one_song:
-            self.client.get(reverse("subekashi:top"))
-
-        create_song()
-        create_song()
-        with CaptureQueriesContext(connection) as ctx_many_songs:
-            response = self.client.get(reverse("subekashi:top"))
-
-        self.assertContains(response, '<a class="song-card', count=9)
-        self.assertEqual(len(ctx_one_song.captured_queries), len(ctx_many_songs.captured_queries))
-
     def test_toast_delete_shows_toast(self):
         # 曲を削除した後はトップに遷移し、トーストを表示する（#1239）
         response = self.client.get(reverse("subekashi:top"), {"toast": "delete"})
@@ -235,17 +213,52 @@ class TopViewTest(TestCase):
     def _create_upcoming_song(self, title, days, **kwargs):
         return Song.objects.create(title=title, upload_time=timezone.now() + timedelta(days=days), **kwargs)
 
-    def test_upcoming_songs_are_shown_in_upload_time_order(self):
-        """投稿予定には、YouTubeの投稿日が未来の曲のみを投稿日の早い順に表示する（#376）"""
-        later = self._create_upcoming_song("後の投稿予定", 3)
-        sooner = self._create_upcoming_song("先の投稿予定", 1)
-        self._create_upcoming_song("投稿済み", -1)
+    def test_song_cards_are_not_rendered_in_html(self):
+        """曲のカードはHTMLに含めず、APIで入れる場所を曲数分の高さで用意する（#1345）"""
+        self._create_upcoming_song("投稿予定の曲", 1)
         Song.objects.create(title="投稿日なし")
 
         response = self.client.get(reverse("subekashi:top"))
 
-        self.assertContains(response, "<h1>投稿予定</h1>")
-        self.assertEqual(list(response.context["upcomingInsL"]), [sooner, later])
+        self.assertNotContains(response, 'class="song-card')
+        self.assertNotContains(response, "投稿予定の曲")
+        self.assertEqual(response.context["song_counts"], {"new": 2, "upcoming": 1, "lack": 2})
+        for name, heading, count in [("new", "新着", 2), ("upcoming", "投稿予定", 1), ("lack", "未完成", 2)]:
+            with self.subTest(name=name):
+                self.assertRegex(
+                    response.content.decode(),
+                    rf'<div data-top-songs="{name}">\s*<h1>{heading}</h1>\s*'
+                    rf'<div class="top-songs is-loading" style="--song-count: {count}"><span class="loading"></span></div>',
+                )
+
+    def test_song_sections_are_hidden_without_songs(self):
+        """表示する曲が無いセクションは、見出しごと表示しない（#1345）"""
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertNotContains(response, "data-top-songs")
+
+    def test_song_sections_are_hidden_when_setting_is_zero(self):
+        """表示設定が「非表示」(0)のセクションは、見出しごと表示しない（#1345）"""
+        self._create_upcoming_song("投稿予定の曲", 1)
+        for cookie_name in ["is_shown_new", "is_shown_upcoming", "is_shown_lack"]:
+            self.client.cookies[cookie_name] = "0"
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertNotContains(response, "data-top-songs")
+
+    def test_song_counts_with_invalid_cookie_are_default(self):
+        """曲の表示設定のcookieが不正な値の場合は、エラーにせず5曲とする（#1345）"""
+        for days in range(1, 7):
+            self._create_upcoming_song(f"投稿予定{days}", days)
+
+        for value in ["3", "abc", "<script>"]:
+            with self.subTest(value=value):
+                for cookie_name in ["is_shown_new", "is_shown_upcoming", "is_shown_lack"]:
+                    self.client.cookies[cookie_name] = value
+                response = self.client.get(reverse("subekashi:top"))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["song_counts"], {"new": 5, "upcoming": 5, "lack": 5})
 
     def test_upcoming_section_is_hidden_without_upcoming_songs(self):
         """投稿日が未来の曲が無い場合は、投稿予定の見出しを表示しない（#376）"""
@@ -254,51 +267,6 @@ class TopViewTest(TestCase):
         response = self.client.get(reverse("subekashi:top"))
 
         self.assertNotContains(response, "<h1>投稿予定</h1>")
-
-    def test_upcoming_count_follows_cookie(self):
-        """投稿予定の曲数は設定（is_shown_upcoming）に従い、cookieが無い場合は5曲、非表示(0)の場合は見出しも表示しない（#376）"""
-        for days in range(1, 12):
-            self._create_upcoming_song(f"投稿予定{days}", days)
-
-        cases = [(None, 5), ("5", 5), ("10", 10), ("15", 11)]
-        for value, count in cases:
-            with self.subTest(value=value):
-                self.client.cookies.clear()
-                if value:
-                    self.client.cookies["is_shown_upcoming"] = value
-                response = self.client.get(reverse("subekashi:top"))
-                self.assertEqual(len(response.context["upcomingInsL"]), count)
-
-        self.client.cookies["is_shown_upcoming"] = "0"
-        response = self.client.get(reverse("subekashi:top"))
-        self.assertNotIn("upcomingInsL", response.context)
-        self.assertNotContains(response, "<h1>投稿予定</h1>")
-
-    def test_upcoming_with_invalid_cookie_shows_default_count(self):
-        """投稿予定の設定のcookieが不正な値の場合は、エラーにせず5曲表示する（#376）"""
-        for days in range(1, 7):
-            self._create_upcoming_song(f"投稿予定{days}", days)
-
-        for value in ["3", "abc", "<script>"]:
-            with self.subTest(value=value):
-                self.client.cookies["is_shown_upcoming"] = value
-                response = self.client.get(reverse("subekashi:top"))
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(len(response.context["upcomingInsL"]), 5)
-
-    def test_upcoming_follows_songrange_and_jokerange(self):
-        """投稿予定も新着・未完成と同じく、トップ画面の界隈曲・ネタ曲の表示設定に従う（#376）"""
-        subeana = self._create_upcoming_song("界隈曲の投稿予定", 1)
-        xx = self._create_upcoming_song("界隈曲以外の投稿予定", 2, is_subeana=False)
-        joke = self._create_upcoming_song("ネタ曲の投稿予定", 3, is_joke=True)
-
-        response = self.client.get(reverse("subekashi:top"))
-        self.assertEqual(list(response.context["upcomingInsL"]), [subeana])
-
-        self.client.cookies["songrange"] = "all"
-        self.client.cookies["jokerange"] = "on"
-        response = self.client.get(reverse("subekashi:top"))
-        self.assertEqual(list(response.context["upcomingInsL"]), [subeana, xx, joke])
 
     def test_upcoming_excludes_removed_songs(self):
         """削除した曲（#1239）は投稿予定に表示しない（#376）"""
@@ -6647,11 +6615,11 @@ class ContactViewTest(TestCase):
         options = soup.select("select#category option:not([disabled])")
         self.assertEqual(
             [option["value"] for option in options],
-            ["不具合の報告", "提案", "質問", "曲の限定公開化依頼", "名義の掲載拒否", "その他"],
+            ["不具合の報告", "提案", "質問", "記事投稿", "曲の限定公開化依頼", "名義の掲載拒否", "その他"],
         )
         self.assertEqual(
             [option["value"] for option in options if option.has_attr("data-reply-required")],
-            ["曲の限定公開化依頼", "名義の掲載拒否"],
+            ["記事投稿", "曲の限定公開化依頼", "名義の掲載拒否"],
         )
         reply_to = soup.select_one("#contact-form input#reply_to")
         self.assertEqual(reply_to["maxlength"], "200")
@@ -6705,6 +6673,33 @@ class ContactViewTest(TestCase):
         self.assertIn("詳細：質問の詳細", text)
         self.assertIn("連絡先：あり（管理サイトで確認してください）", text)
         self.assertNotIn("secret_account", text)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_article_category_is_saved_as_public(self, mock_send_discord):
+        # 記事投稿は連絡先が必須だが、依頼の種類と違い非公開にはしない（#1354）
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "記事投稿", "detail": "記事の本文", "reply_to": "@secret_account"},
+        )
+        self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
+        contact = Contact.objects.get()
+        self.assertEqual(contact.reply_to, "@secret_account")
+        self.assertFalse(contact.is_private)
+        text = mock_send_discord.call_args.args[1]
+        self.assertIn("種類：記事投稿", text)
+        self.assertIn("詳細：記事の本文", text)
+        self.assertNotIn("secret_account", text)
+
+    @patch("subekashi.views.contact.send_discord", return_value=True)
+    def test_post_article_category_without_reply_to_is_rejected(self, mock_send_discord):
+        response = self.client.post(
+            reverse("subekashi:contact"),
+            {"category": "記事投稿", "detail": "記事の本文"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["result"], "連絡先を入力してください。")
+        self.assertFalse(Contact.objects.exists())
+        mock_send_discord.assert_not_called()
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
     def test_post_without_required_reply_to_is_rejected(self, mock_send_discord):
@@ -7131,9 +7126,9 @@ class SongGuessersViewTest(TestCase):
 @override_settings(STORAGES=STATIC_STORAGE)
 @patch("django_ratelimit.core.time")
 class SongCardsRateLimitTest(TestCase):
-    """song_cards・song_guessers のレート制限のテスト（#1188）
+    """song_cards・song_guessers・top_songs のレート制限のテスト（#1188）
 
-    IPごとに毎秒2回までに制限する。PythonAnywhereではREMOTE_ADDRがロードバランサーのIPになり、全ユーザーが
+    IPごとに毎秒2回（top_songsは5回）までに制限する。PythonAnywhereではREMOTE_ADDRがロードバランサーのIPになり、全ユーザーが
     1つのIPとして数えられるため、settings.RATELIMIT_IP_META_KEYでX-Real-IP（無ければREMOTE_ADDR）を使う。
     テストクライアントのREMOTE_ADDRは常に同じため、X-Real-IPごとに数えられていることを確認できる。
     1秒の区切りをまたいでカウントがリセットされないよう、django_ratelimitの時刻を固定する。
@@ -7157,6 +7152,13 @@ class SongCardsRateLimitTest(TestCase):
                 for _ in range(2):
                     self.assertEqual(self._get(url_name, HTTP_X_REAL_IP="203.0.113.1").status_code, 200)
                 self.assertLimited(self._get(url_name, HTTP_X_REAL_IP="203.0.113.1"))
+
+    def test_top_songs_is_limited_at_sixth_request_in_a_second(self, mock_time):
+        # トップ画面を開くたびに呼ぶため、検索のAPIより緩くする（#1345）
+        mock_time.time.return_value = 1_800_000_000
+        for _ in range(5):
+            self.assertEqual(self._get("subekashi:top_songs", HTTP_X_REAL_IP="203.0.113.1").status_code, 200)
+        self.assertLimited(self._get("subekashi:top_songs", HTTP_X_REAL_IP="203.0.113.1"))
 
     def test_limit_is_per_x_real_ip(self, mock_time):
         mock_time.time.return_value = 1_800_000_000
@@ -7981,6 +7983,112 @@ class SaveSettingsViewTest(TestCase):
 
 
 @override_settings(STORAGES=STATIC_STORAGE, RATELIMIT_ENABLE=False)
+class TopSongsViewTest(TestCase):
+    """トップ画面の曲の一覧のAPI (/api/html/top_songs) のテスト（#1345）"""
+
+    def _create_song(self, title, days=None, lack=False, **kwargs):
+        if days is not None:
+            kwargs["upload_time"] = timezone.now() + timedelta(days=days)
+        # URL・歌詞を登録したオリジナル模倣曲は未完成にならない。lack=Trueでは歌詞を空にして未完成にする
+        song = Song.objects.create(title=title, is_original=True, lyrics="" if lack else "歌詞", **kwargs)
+        link = SongLink.objects.create(url=f"https://youtu.be/{song.id:011d}")
+        link.songs.add(song)
+        return song
+
+    def _get_titles(self):
+        response = self.client.get(reverse("subekashi:top_songs"))
+        self.assertEqual(response.status_code, 200)
+        return {
+            name: re.findall(r'title="([^"]+)"><i class="fas fa-music">', "".join(cards))
+            for name, cards in response.json().items()
+        }
+
+    def test_new_songs_are_in_newest_registration_order(self):
+        for title in ["1曲目", "2曲目", "3曲目"]:
+            self._create_song(title)
+
+        self.assertEqual(self._get_titles(), {"new": ["3曲目", "2曲目", "1曲目"], "upcoming": [], "lack": []})
+
+    def test_upcoming_songs_are_in_upload_time_order(self):
+        """投稿予定には、YouTubeの投稿日が未来の曲のみを投稿日の早い順に返す（#376）"""
+        self._create_song("後の投稿予定", 3)
+        self._create_song("先の投稿予定", 1)
+        self._create_song("投稿済み", -1)
+        self._create_song("投稿日なし")
+
+        self.assertEqual(self._get_titles()["upcoming"], ["先の投稿予定", "後の投稿予定"])
+
+    def test_lack_songs_are_sampled_from_lack_songs_only(self):
+        lack_titles = {self._create_song(f"未完成{number}", lack=True).title for number in range(7)}
+        self._create_song("完成した曲")
+
+        titles = self._get_titles()["lack"]
+
+        self.assertEqual(len(titles), 5)
+        self.assertEqual(len(set(titles)), 5)
+        self.assertLessEqual(set(titles), lack_titles)
+
+    def test_counts_follow_cookies(self):
+        """曲数は設定に従い、cookieが無い場合と不正な値の場合は5曲、非表示(0)の場合は返さない"""
+        for days in range(1, 12):
+            self._create_song(f"曲{days}", days, lack=True)
+
+        cases = [(None, 5), ("0", 0), ("5", 5), ("10", 10), ("15", 11), ("3", 5), ("abc", 5), ("<script>", 5)]
+        for value, count in cases:
+            with self.subTest(value=value):
+                self.client.cookies.clear()
+                if value:
+                    for cookie_name in ["is_shown_new", "is_shown_upcoming", "is_shown_lack"]:
+                        self.client.cookies[cookie_name] = value
+                titles = self._get_titles()
+                self.assertEqual({name: len(value) for name, value in titles.items()}, {"new": count, "upcoming": count, "lack": count})
+
+    def test_songs_follow_songrange_and_jokerange(self):
+        """3つの一覧はすべて、界隈曲・ネタ曲の表示設定に従う"""
+        self._create_song("界隈曲", 1, lack=True)
+        self._create_song("界隈曲以外", 2, lack=True, is_subeana=False)
+        self._create_song("ネタ曲", 3, lack=True, is_joke=True)
+
+        titles = self._get_titles()
+        for name in ["new", "upcoming", "lack"]:
+            with self.subTest(name=name):
+                self.assertEqual(titles[name], ["界隈曲"])
+
+        self.client.cookies["songrange"] = "all"
+        self.client.cookies["jokerange"] = "on"
+        titles = self._get_titles()
+        self.assertEqual(titles["new"], ["ネタ曲", "界隈曲以外", "界隈曲"])
+        self.assertEqual(titles["upcoming"], ["界隈曲", "界隈曲以外", "ネタ曲"])
+        self.assertCountEqual(titles["lack"], ["界隈曲", "界隈曲以外", "ネタ曲"])
+
+    def test_removed_songs_are_excluded(self):
+        """削除した曲（#1239）はどの一覧にも返さない"""
+        self._create_song("削除した曲", 1, lack=True, is_removed=True)
+
+        self.assertEqual(self._get_titles(), {"new": [], "upcoming": [], "lack": []})
+
+    def test_query_count_does_not_depend_on_song_count(self):
+        """曲の作者・URLはまとめて取得し、曲ごとに問い合わせない"""
+        for number in range(15):
+            self._create_song(f"曲{number}", lack=True).authors.add(Author.objects.create(name=f"作者{number}"))
+
+        query_counts = []
+        for count in ["5", "15"]:
+            self.client.cookies["is_shown_new"] = count
+            self.client.cookies["is_shown_lack"] = count
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(reverse("subekashi:top_songs"))
+            query_counts.append(len(queries))
+
+        self.assertEqual(query_counts[0], query_counts[1])
+
+    def test_response_is_not_cached(self):
+        response = self.client.get(reverse("subekashi:top_songs"))
+
+        self.assertIn("no-store", response["Cache-Control"])
+
+
+@override_settings(STORAGES=STATIC_STORAGE, RATELIMIT_ENABLE=False)
 class UpcomingSongsFlowTest(TestCase):
     """トップ画面の投稿予定から検索画面への遷移のフロー（#376）"""
 
@@ -8002,8 +8110,9 @@ class UpcomingSongsFlowTest(TestCase):
         return re.findall(r'title="([^"]+)"><i class="fas fa-music">', "".join(cards))
 
     def test_more_link_searches_upcoming_songs_without_saving_sort(self):
+        cards = self.client.get(reverse("subekashi:top_songs")).json()["upcoming"]
+        self.assertEqual(self._get_titles(cards), [self.sooner_song.title, self.later_song.title])
         response = self.client.get(reverse("subekashi:top"))
-        self.assertEqual(list(response.context["upcomingInsL"]), [self.sooner_song, self.later_song])
         more_url = re.search(r'<a href="(/songs/\?upload_time_gte=[^"]+)"', response.content.decode()).group(1)
 
         # 検索画面では、投稿日/以降に今日の日付が入り、投稿日/早い順が選択されるが、保存した並び替えは変わらない

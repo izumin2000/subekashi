@@ -2,7 +2,12 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.views import View
 from config.settings import ROOT_URL
-from subekashi.forms import CONTACT_CATEGORY_CHOICES, CONTACT_REQUEST_CATEGORIES, ContactForm
+from subekashi.forms import (
+    CONTACT_CATEGORY_CHOICES,
+    CONTACT_REPLY_REQUIRED_CATEGORIES,
+    CONTACT_REQUEST_CATEGORIES,
+    ContactForm,
+)
 from subekashi.lib.discord import send_discord
 from subekashi.lib.ip import get_ip
 from subekashi.models import Contact, Editor
@@ -19,7 +24,7 @@ class ContactView(View):
             "metatitle": "お問い合わせ",
             "contact_qs": self.contact_qs,
             "category_choices": CONTACT_CATEGORY_CHOICES,
-            "reply_required_categories": CONTACT_REQUEST_CATEGORIES,
+            "reply_required_categories": CONTACT_REPLY_REQUIRED_CATEGORIES,
         }
 
     def get(self, request):
