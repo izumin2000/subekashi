@@ -13,6 +13,7 @@ stats: 月次統計(Stats)を最古のSongの月〜今月まで再計算する�
 timeline: すべあな界隈年表の2018年〜今年（日本時間）のシートを読み取り、曲を登録・更新する処理（#52）を検証する。
 deploy: リロードの再試行と、失敗を終了コード（CommandError）で伝える処理（#1300）を検証する。
 copysong: 公開環境のAPIがプレラを名前で返す曲をコピーする処理（#1367）を検証する。
+playlist: すべあな界隈曲の動画をYouTubeの再生リストに追加する処理（#1372）を検証する。
 """
 import json
 import os
@@ -33,6 +34,7 @@ from django.utils import timezone
 
 from subekashi.lib.timeline import TimelineError, TimelineRow
 from subekashi.lib.youtube import YoutubeApiError, YoutubeApiUnavailableError
+from subekashi.lib.youtube_playlist import PlaylistFullError
 from article.models import Article
 from subekashi.management.commands.backup import Command
 from subekashi.management.commands.deploy import (
@@ -41,6 +43,7 @@ from subekashi.management.commands.deploy import (
 from subekashi.management.commands.sitemap import Command as SitemapCommand
 from config.settings import ROOT_URL
 from subekashi.models import Ai, Author, Editor, History, Prush, Song, SongLink, SongTimeline, Stats, Word
+from subekashi.tests.test_lib_youtube import make_http_error, make_item
 
 STATIC_STORAGE = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
@@ -2115,3 +2118,371 @@ class CopysongCommandTest(TestCase):
         )
         self.assertEqual(Prush.objects.get(name="年末プレラ３").date, date(2022, 12, 29))
         self.assertEqual(len([url for url in self.requested_urls(mock_urlopen) if url.startswith(self.PRUSH_API)]), 1)
+
+
+class PlaylistCommandTest(TestCase):
+    """playlist コマンドのテスト"""
+
+    def setUp(self):
+        self.playlists = {"playlist2019": set(), "playlist2020": set()}
+        self.mock_oauth_service = self.patch("get_oauth_service")
+        self.mock_api_key_service = self.patch("get_api_key_service")
+        self.mock_list = self.patch("get_playlist_video_ids")
+        self.mock_list.side_effect = lambda youtube, playlist_id: set(self.playlists[playlist_id])
+        self.mock_add = self.patch("add_playlist_item")
+        self.mock_api = self.patch("get_youtube_api_batch")
+        self.mock_api.side_effect = batch_api(YOUTUBE_INFO)
+        self.mock_send_discord = self.patch("send_discord")
+        self.patch("sleep")
+        self.patch("SUBEANA_PLAYLIST_IDS", {2019: "playlist2019", 2020: "playlist2020"})
+
+    def patch(self, name, *args):
+        patcher = patch(f"subekashi.management.commands.playlist.{name}", *args)
+        mock = patcher.start()
+        self.addCleanup(patcher.stop)
+        return mock
+
+    def create_song(self, *video_ids, **fields):
+        fields.setdefault("upload_time", timezone_aware(2019, 6, 1))
+        number = Song.all_objects.count()
+        song = Song.objects.create(title=f"再生リスト曲{number}", **fields)
+        for video_id in video_ids:
+            link, _ = SongLink.objects.get_or_create(url=f"https://youtu.be/{video_id}")
+            link.songs.add(song)
+        return song
+
+    def run_command(self, *args):
+        self.stdout = StringIO()
+        self.stderr = StringIO()
+        call_command("playlist", *args, stdout=self.stdout, stderr=self.stderr)
+
+    def added_videos(self):
+        return [c.args[2] for c in self.mock_add.call_args_list]
+
+    def added_playlists(self):
+        return [c.args[1] for c in self.mock_add.call_args_list]
+
+    def test_adds_oldest_upload_first_to_playlist_of_the_year(self):
+        self.create_song("ccccccccccc", upload_time=timezone_aware(2020, 1, 1))
+        self.create_song("bbbbbbbbbbb", upload_time=timezone_aware(2019, 12, 31))
+        self.create_song("aaaaaaaaaaa", upload_time=timezone_aware(2019, 1, 1))
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"])
+        self.assertEqual(self.added_playlists(), ["playlist2019", "playlist2019", "playlist2020"])
+        self.assertIn("3本を追加しました。未追加の曲は残り0曲です", self.stdout.getvalue())
+        self.mock_api_key_service.assert_not_called()
+        self.mock_send_discord.assert_not_called()
+
+    def test_year_is_of_the_added_video_in_japan_time(self):
+        # 曲の投稿日時（複数の動画では最も新しい日時）ではなく、追加する動画の投稿日時の年に追加する
+        self.create_song("aaaaaaaaaaa", upload_time=timezone_aware(2020, 6, 1))
+        # 投稿日時が未登録の曲は、動画の投稿日時で分かる
+        self.create_song("bbbbbbbbbbb", upload_time=None)
+        self.mock_api.side_effect = batch_api(YOUTUBE_INFO, overrides={
+            "aaaaaaaaaaa": {**YOUTUBE_INFO, "upload_time": datetime(2019, 6, 1, tzinfo=dt_timezone.utc)},
+            # 日本時間では2020年
+            "bbbbbbbbbbb": {**YOUTUBE_INFO, "upload_time": datetime(2019, 12, 31, 15, tzinfo=dt_timezone.utc)},
+        })
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        self.assertEqual(self.added_playlists(), ["playlist2019", "playlist2020"])
+
+    def test_song_of_unknown_year_is_skipped(self):
+        song = self.create_song("aaaaaaaaaaa", upload_time=None)
+        self.mock_api.side_effect = batch_api(
+            YOUTUBE_INFO, video_errors={"aaaaaaaaaaa": YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE)}
+        )
+
+        self.run_command()
+
+        self.mock_add.assert_not_called()
+        self.assertIn(f"投稿日時が分からないためスキップしました（song_id：{song.id}）", self.stdout.getvalue())
+
+    def test_video_older_than_playlists_is_skipped_without_notice(self):
+        song = self.create_song("aaaaaaaaaaa", upload_time=timezone_aware(2018, 1, 1))
+        self.create_song("bbbbbbbbbbb")
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["bbbbbbbbbbb"])
+        self.assertIn(f"2018年の再生リストが無いためスキップしました（song_id：{song.id}）", self.stdout.getvalue())
+        self.mock_send_discord.assert_not_called()
+
+    def test_year_newer_than_playlists_is_error_after_adding_others(self):
+        self.create_song("aaaaaaaaaaa")
+        self.create_song("bbbbbbbbbbb", upload_time=timezone_aware(2021, 1, 1))
+        self.create_song("ccccccccccc", upload_time=timezone_aware(2021, 2, 1))
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa"])
+        self.assertEqual(self.mock_send_discord.call_args.args[1].count("2021年の再生リストがありません"), 1)
+
+    def test_adds_only_target_songs(self):
+        self.create_song("aaaaaaaaaaa")
+        self.create_song("jjjjjjjjjjj", is_joke=True, is_draft=True)
+        self.create_song("ccccccccccc", category="cover")
+        self.create_song("xxxxxxxxxxx", is_subeana=False)
+        self.create_song("ddddddddddd", is_deleted=True)
+        self.create_song("lllllllllll", is_limited=True)
+        self.create_song("rrrrrrrrrrr", is_removed=True)
+        no_youtube = self.create_song()
+        SongLink.objects.create(url="https://nico.ms/sm1").songs.add(no_youtube)
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "jjjjjjjjjjj"])
+        self.assertIn("対象の曲：2曲（追加済み0曲、未追加2曲）", self.stdout.getvalue())
+
+    def test_skips_song_whose_video_is_in_any_playlist(self):
+        self.playlists["playlist2019"] = {"aaaaaaaaaaa"}
+        self.playlists["playlist2020"] = {"ccccccccccc"}
+        self.create_song("aaaaaaaaaaa")
+        # 2本目の動画が追加済みの曲は、1本目を追加しない
+        self.create_song("bbbbbbbbbbb", "ccccccccccc")
+        self.create_song("ddddddddddd")
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["ddddddddddd"])
+        self.assertIn("対象の曲：3曲（追加済み2曲、未追加1曲）", self.stdout.getvalue())
+
+    def test_adds_50_videos_a_run_and_continues_from_playlist(self):
+        for i in range(51):
+            self.create_song(f"video{i:06d}")
+        self.mock_add.side_effect = lambda youtube, playlist_id, video_id: self.playlists[playlist_id].add(video_id)
+
+        self.run_command()
+        self.assertEqual(self.added_videos(), [f"video{i:06d}" for i in range(50)])
+        self.assertIn("未追加の曲は残り1曲です", self.stdout.getvalue())
+
+        self.mock_add.reset_mock()
+        self.run_command()
+        self.assertEqual(self.added_videos(), ["video000050"])
+        self.assertIn("対象の曲：51曲（追加済み50曲、未追加1曲）", self.stdout.getvalue())
+
+    def test_limit_option_and_checks_only_needed_videos(self):
+        self.patch("YOUTUBE_API_MAX_IDS", 2)
+        for video_id in ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]:
+            self.create_song(video_id)
+
+        self.run_command("--limit", "2")
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        self.mock_api.assert_called_once_with(["aaaaaaaaaaa", "bbbbbbbbbbb"])
+
+    def test_limit_less_than_1_is_error(self):
+        with self.assertRaises(CommandError):
+            self.run_command("--limit", "0")
+        self.mock_add.assert_not_called()
+
+    def test_unavailable_video_is_not_added(self):
+        self.create_song("aaaaaaaaaaa")
+        self.create_song("bbbbbbbbbbb", "ccccccccccc")
+        self.create_song("ddddddddddd")
+        self.mock_api.side_effect = batch_api(
+            YOUTUBE_INFO,
+            overrides={"aaaaaaaaaaa": {}, "bbbbbbbbbbb": {}},
+            # 情報を解析できなくても動画は存在するため追加する
+            video_errors={"ddddddddddd": YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE)},
+        )
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["ccccccccccc", "ddddddddddd"])
+        self.assertIn("未追加の曲は残り1曲です", self.stdout.getvalue())
+
+    def test_shared_video_is_added_once(self):
+        self.create_song("aaaaaaaaaaa")
+        self.create_song("aaaaaaaaaaa", "bbbbbbbbbbb")
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa"])
+        self.assertIn("1本を追加しました。未追加の曲は残り0曲です", self.stdout.getvalue())
+
+    def test_dry_run_does_not_add(self):
+        song = self.create_song("aaaaaaaaaaa")
+
+        self.run_command("--dry-run")
+
+        self.mock_add.assert_not_called()
+        self.mock_api_key_service.assert_not_called()
+        self.assertIn(f"song_id：{song.id} 2019年 https://youtu.be/aaaaaaaaaaa", self.stdout.getvalue())
+        self.assertIn("（dry-run）1本を追加します", self.stdout.getvalue())
+
+    def test_dry_run_without_oauth_uses_api_key(self):
+        self.create_song("aaaaaaaaaaa")
+        self.mock_oauth_service.side_effect = YoutubeApiUnavailableError("設定されていません")
+
+        self.run_command("--dry-run")
+
+        self.mock_api_key_service.assert_called_once_with()
+        self.assertIn("（dry-run）1本を追加します", self.stdout.getvalue())
+
+    def test_listing_failure_adds_nothing(self):
+        self.create_song("aaaaaaaaaaa")
+        self.mock_list.side_effect = YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE)
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        self.mock_add.assert_not_called()
+        self.assertIn(YOUTUBE_API_ERROR_MESSAGE, self.mock_send_discord.call_args.args[1])
+        self.assertIn("2019年の再生リストを読み取れません", self.mock_send_discord.call_args.args[1])
+
+    def test_availability_check_failure_adds_nothing(self):
+        self.create_song("aaaaaaaaaaa")
+        self.mock_api.side_effect = YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE)
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        self.mock_add.assert_not_called()
+        self.mock_send_discord.assert_called_once()
+
+    def test_failure_of_one_video_continues_with_next(self):
+        failed_song = self.create_song("aaaaaaaaaaa")
+        self.create_song("bbbbbbbbbbb")
+        self.mock_add.side_effect = [YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE), None]
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        self.assertIn(f"song_id：{failed_song.id}", self.stderr.getvalue())
+        self.assertIn("1本を追加しました。未追加の曲は残り1曲です", self.stdout.getvalue())
+        self.mock_send_discord.assert_not_called()
+
+    def test_stops_after_too_many_failures(self):
+        self.patch("MAX_FAILURES", 2)
+        for video_id in ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]:
+            self.create_song(video_id)
+        self.mock_add.side_effect = YoutubeApiError(YOUTUBE_API_ERROR_MESSAGE)
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        self.assertIn("2回失敗しました", self.mock_send_discord.call_args.args[1])
+
+    def test_unavailable_error_stops_immediately(self):
+        for video_id in ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]:
+            self.create_song(video_id)
+        self.mock_add.side_effect = [None, YoutubeApiUnavailableError("クォータを超過しました")]
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
+        self.assertIn("1本を追加しました。未追加の曲は残り2曲です", self.stdout.getvalue())
+        self.assertIn("クォータを超過しました", self.mock_send_discord.call_args.args[1])
+
+    def test_full_playlist_skips_the_year_and_continues_other_years(self):
+        self.create_song("aaaaaaaaaaa")
+        self.create_song("bbbbbbbbbbb")
+        self.create_song("ccccccccccc", upload_time=timezone_aware(2020, 1, 1))
+
+        def add(youtube, playlist_id, video_id):
+            if playlist_id == "playlist2019":
+                raise PlaylistFullError("満杯")
+
+        self.mock_add.side_effect = add
+
+        with self.assertRaises(CommandError):
+            self.run_command()
+
+        # 満杯と分かった年の曲は、呼び出さずにスキップする
+        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "ccccccccccc"])
+        self.assertIn("1本を追加しました。未追加の曲は残り2曲です", self.stdout.getvalue())
+        self.assertIn("2019年の再生リストが満杯です", self.mock_send_discord.call_args.args[1])
+
+
+@override_settings(
+    YOUTUBE_OAUTH_CLIENT_ID="", YOUTUBE_OAUTH_CLIENT_SECRET="", YOUTUBE_OAUTH_REFRESH_TOKEN=""
+)
+class PlaylistCommandWithoutOAuthTest(TestCase):
+    """OAuthの認証情報が無い環境での playlist コマンドのテスト"""
+
+    @patch("subekashi.lib.youtube_playlist.build")
+    @patch("subekashi.management.commands.playlist.send_discord")
+    def test_stops_without_calling_api(self, mock_send_discord, mock_build):
+        with self.assertRaisesMessage(CommandError, "YOUTUBE_OAUTH_REFRESH_TOKENが設定されていません"):
+            call_command("playlist", stdout=StringIO())
+
+        mock_build.assert_not_called()
+        mock_send_discord.assert_called_once()
+
+
+@override_settings(
+    YOUTUBE_OAUTH_CLIENT_ID="dummy-client-id",
+    YOUTUBE_OAUTH_CLIENT_SECRET="dummy-client-secret",
+    YOUTUBE_OAUTH_REFRESH_TOKEN="dummy-refresh-token",
+)
+@patch("subekashi.management.commands.playlist.SUBEANA_PLAYLIST_IDS", {2019: "playlist2019", 2020: "playlist2020"})
+@patch("subekashi.management.commands.playlist.sleep")
+@patch("subekashi.lib.youtube.YOUTUBE_API_KEY", "dummy-key")
+class PlaylistCommandFlowTest(TestCase):
+    """YouTube Data APIのクライアントだけをモックした playlist コマンドの結合テスト"""
+
+    CAPACITY = 2
+    VIDEO_DATES = {
+        "video000001": "2019-01-01T00:00:00Z",
+        "video000002": "2019-02-01T00:00:00Z",
+        "video000003": "2019-03-01T00:00:00Z",
+        "video000004": "2020-01-01T00:00:00Z",
+    }
+
+    def setUp(self):
+        self.playlists = {"playlist2019": [], "playlist2020": []}
+
+        playlist_build = patch("subekashi.lib.youtube_playlist.build").start()
+        items = playlist_build.return_value.playlistItems.return_value
+        items.list.side_effect = self.list_items
+        items.insert.side_effect = self.insert_item
+
+        video_build = patch("subekashi.lib.youtube.build").start()
+        video_build.return_value.videos.return_value.list.side_effect = self.list_videos
+        self.addCleanup(patch.stopall)
+
+        for i, video_id in enumerate(self.VIDEO_DATES, start=1):
+            song = Song.objects.create(title=f"再生リスト曲{i}", upload_time=timezone_aware(2019, 1, i))
+            SongLink.objects.create(url=f"https://youtu.be/{video_id}").songs.add(song)
+
+    def list_items(self, **kwargs):
+        video_ids = self.playlists[kwargs["playlistId"]]
+        response = {"items": [{"contentDetails": {"videoId": video_id}} for video_id in video_ids]}
+        return MagicMock(execute=MagicMock(return_value=response))
+
+    def insert_item(self, part, body):
+        playlist = self.playlists[body["snippet"]["playlistId"]]
+        if len(playlist) >= self.CAPACITY:
+            error = make_http_error(403, ["playlistContainsMaximumNumberOfVideos"])
+            return MagicMock(execute=MagicMock(side_effect=error))
+        playlist.append(body["snippet"]["resourceId"]["videoId"])
+        return MagicMock(execute=MagicMock(return_value={}))
+
+    def list_videos(self, part, id):
+        response = {"items": [
+            make_item(video_id, publishedAt=self.VIDEO_DATES[video_id]) for video_id in id.split(",")
+        ]}
+        return MagicMock(execute=MagicMock(return_value=response))
+
+    @patch("subekashi.management.commands.playlist.send_discord")
+    def test_continues_next_day_and_keeps_adding_other_years(self, mock_send_discord, mock_sleep):
+        call_command("playlist", "--limit", "1", stdout=StringIO())
+        self.assertEqual(self.playlists, {"playlist2019": ["video000001"], "playlist2020": []})
+
+        stdout = StringIO()
+        with self.assertRaisesMessage(CommandError, "2019年の再生リストが満杯です"):
+            call_command("playlist", stdout=stdout)
+
+        self.assertEqual(
+            self.playlists, {"playlist2019": ["video000001", "video000002"], "playlist2020": ["video000004"]}
+        )
+        self.assertIn("2本を追加しました。未追加の曲は残り1曲です", stdout.getvalue())
+        mock_send_discord.assert_called_once()
