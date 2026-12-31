@@ -19,17 +19,18 @@ def is_subeana_author(song):
 
 @register.simple_tag
 def get_author(song):
-    authors = song.authors.all()
+    # first()はorder_byを付けて問い合わせ直すため、prefetchした作者を使うようにlistにする（#1345）
+    authors = list(song.authors.all())
 
     # 合作の場合
-    if authors.count() >= 2:
+    if len(authors) >= 2:
         return mark_safe(f'<i class="fas fa-user-friends"></i>合作')
     
     # 作者不明なら
-    author = authors.first()
-    if author is None:
+    if not authors:
         send_discord(ERROR_DISCORD_URL, f"作者が不明です： {ROOT_URL}/songs/{song.id}")
         return mark_safe('<i class="fas fa-user"></i>作者不明')
+    author = authors[0]
     
     # html特殊文字をエスケープ(一応)
     author_name = author.name.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")

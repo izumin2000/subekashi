@@ -50,6 +50,13 @@ class GetAuthorTest(TestCase):
         self.assertNotIn("<script>", result)
         self.assertIn("&lt;script&gt;", result)
 
+    def test_prefetched_authors_do_not_query(self):
+        song = Song.objects.create(title="作者ありの曲")
+        song.authors.add(Author.objects.create(name="テスト作者"))
+        song = Song.objects.prefetch_related("authors").get()
+        with self.assertNumQueries(0):
+            self.assertIn("テスト作者", get_author(song))
+
 
 class GetUrlTest(TestCase):
     """get_url() のテスト"""

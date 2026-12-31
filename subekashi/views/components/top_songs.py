@@ -17,13 +17,17 @@ def top_songs(request):
     lack_qs, lack_count = sections["lack"]
     lack_ids = list(lack_qs.values_list("id", flat=True)) if lack_count else []
     lack_ids = random.sample(lack_ids, min(lack_count, len(lack_ids)))
-    sections["lack"] = (Song.objects.filter(id__in=lack_ids).order_by("?"), lack_count)
+    sections["lack"] = (Song.objects.filter(id__in=lack_ids), lack_count)
+
+    songs = {
+        name: list(song_qs.prefetch_related('links', 'authors')[:count])
+        for name, (song_qs, count) in sections.items()
+    }
+    # id__inで取得した順はランダムではないため、並べ替える
+    random.shuffle(songs["lack"])
 
     result = {
-        name: [
-            render_to_string('subekashi/components/song_card.html', {'song': song})
-            for song in song_qs.prefetch_related('links', 'authors')[:count]
-        ]
-        for name, (song_qs, count) in sections.items()
+        name: [render_to_string('subekashi/components/song_card.html', {'song': song}) for song in section_songs]
+        for name, section_songs in songs.items()
     }
     return JsonResponse(result)

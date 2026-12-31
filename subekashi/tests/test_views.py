@@ -8017,6 +8017,21 @@ class TopSongsViewTest(TestCase):
 
         self.assertEqual(self._get_titles(), {"new": [], "upcoming": [], "lack": []})
 
+    def test_query_count_does_not_depend_on_song_count(self):
+        """曲の作者・URLはまとめて取得し、曲ごとに問い合わせない"""
+        for number in range(15):
+            self._create_song(f"曲{number}", lack=True).authors.add(Author.objects.create(name=f"作者{number}"))
+
+        query_counts = []
+        for count in ["5", "15"]:
+            self.client.cookies["is_shown_new"] = count
+            self.client.cookies["is_shown_lack"] = count
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(reverse("subekashi:top_songs"))
+            query_counts.append(len(queries))
+
+        self.assertEqual(query_counts[0], query_counts[1])
+
     def test_response_is_not_cached(self):
         response = self.client.get(reverse("subekashi:top_songs"))
 

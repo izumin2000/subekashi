@@ -36,7 +36,9 @@ if (topSongsSectionEles.length) {
 async function renderTopSongs() {
     let topSongs;
     try {
-        topSongs = await exponentialBackoff('html/top_songs', 'topSongs');
+        topSongs = await exponentialBackoff('html/top_songs', 'topSongs', renderTopSongs);
+        // 直前の呼び出しから間が無い場合はundefinedが返り、後でrenderTopSongsが呼び直される
+        if (!topSongs) return;
     } catch (error) {
         console.error(error);
     }
@@ -49,9 +51,10 @@ async function renderTopSongs() {
             return;
         }
 
-        const songCards = topSongs[sectionEle.dataset.topSongs];
+        const songCards = topSongs[sectionEle.dataset.topSongs] ?? [];
         // 画面の表示後に対象の曲が無くなった場合は、見出しごと消す
         if (songCards.length) {
+            // カードは検索画面（song_cards）と同じ、サーバーでエスケープして組み立てたHTML
             songsEle.innerHTML = songCards.join('');
         } else {
             sectionEle.remove();
