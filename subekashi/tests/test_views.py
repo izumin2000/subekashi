@@ -6882,6 +6882,27 @@ class SongCardsViewTest(TestCase):
         self.client = Client()
         Song.objects.create(title="カードテスト曲", lyrics="歌詞")
 
+    def test_query_count_does_not_scale_with_song_count(self):
+        """曲の作者・URLはまとめて取得し、曲ごとに問い合わせない（#1401）"""
+        author = Author.objects.create(name="テスト作者")
+
+        def create_song():
+            song = Song.objects.create(title="クエリ数の曲", lyrics="歌詞")
+            song.authors.add(author)
+            SongLink.objects.create(url=f"https://youtu.be/{song.id:011d}").songs.add(song)
+
+        create_song()
+        with CaptureQueriesContext(connection) as ctx_few_songs:
+            self.client.get(reverse("subekashi:song_cards"))
+
+        create_song()
+        create_song()
+        with CaptureQueriesContext(connection) as ctx_many_songs:
+            response = self.client.get(reverse("subekashi:song_cards"))
+
+        self.assertEqual("".join(response.json()).count('<a class="song-card'), 4)
+        self.assertEqual(len(ctx_few_songs.captured_queries), len(ctx_many_songs.captured_queries))
+
     def test_sort_upload_time_shows_search_info(self):
         """sort=upload_time のとき「YouTubeの曲を表示しています」が含まれること"""
         response = self.client.get(

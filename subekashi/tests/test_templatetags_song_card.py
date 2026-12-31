@@ -9,6 +9,8 @@ is_subeana_author(): 全てあなたの所為です。の曲（合作を含む�
 曲カードのタイトルが下線を引く span に入り、アイコンが入らないことと、HTMLエスケープされることを検証する（#1301）。
 SEND_DISCORD=False のためDiscordへの実送信は発生しない。
 """
+from unittest.mock import patch
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -56,6 +58,24 @@ class GetAuthorTest(TestCase):
         song = Song.objects.prefetch_related("authors").get()
         with self.assertNumQueries(0):
             self.assertIn("テスト作者", get_author(song))
+
+    def test_prefetched_collaboration_does_not_query(self):
+        song = Song.objects.create(title="合作曲")
+        song.authors.add(
+            Author.objects.create(name="作者A"),
+            Author.objects.create(name="作者B"),
+        )
+        song = Song.objects.prefetch_related("authors").get()
+        with self.assertNumQueries(0):
+            self.assertIn("合作", get_author(song))
+
+    @patch("subekashi.templatetags.song_card.send_discord")
+    def test_prefetched_no_author_does_not_query(self, mock_send_discord):
+        Song.objects.create(title="作者不明曲")
+        song = Song.objects.prefetch_related("authors").get()
+        with self.assertNumQueries(0):
+            self.assertIn("作者不明", get_author(song))
+        mock_send_discord.assert_called_once()
 
 
 class GetUrlTest(TestCase):
