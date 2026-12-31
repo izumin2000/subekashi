@@ -240,6 +240,22 @@ h1:nth-child(2) {
     margin-top: 30px;
 }
 
+/* 曲のカードを取得するまで、表示後と同じ高さを確保して、下の内容がずれないようにする */
+/* カードは高さ80pxで、20pxの間隔をあけて並ぶ（song_card.css） */
+.top-songs.is-loading {
+    min-height: calc(var(--song-count) * 100px - 20px);
+    margin: 20px 0;
+}
+
+/* 読み込み中の表示は、1枚目のカードの位置に置く */
+.top-songs .loading {
+    top: 33px;
+}
+
+.top-songs .error {
+    text-align: center;
+}
+
 .youtube {
     display: inline-block;
     position: relative;

@@ -27,6 +27,38 @@ if (isShownAllSearch) {
     });
 }
 
+// 曲の一覧（新着・投稿予定・未完成）は、画面を表示してからAPIで取得する（#1345）
+const topSongsSectionEles = document.querySelectorAll('[data-top-songs]');
+if (topSongsSectionEles.length) {
+    renderTopSongs();
+}
+
+async function renderTopSongs() {
+    let topSongs;
+    try {
+        topSongs = await exponentialBackoff('html/top_songs', 'topSongs');
+    } catch (error) {
+        console.error(error);
+    }
+
+    topSongsSectionEles.forEach((sectionEle) => {
+        const songsEle = sectionEle.querySelector('.top-songs');
+        songsEle.classList.remove('is-loading');
+        if (!topSongs) {
+            songsEle.innerHTML = '<p class="error">曲の取得に失敗しました。ページを再読み込みしてください。</p>';
+            return;
+        }
+
+        const songCards = topSongs[sectionEle.dataset.topSongs];
+        // 画面の表示後に対象の曲が無くなった場合は、見出しごと消す
+        if (songCards.length) {
+            songsEle.innerHTML = songCards.join('');
+        } else {
+            sectionEle.remove();
+        }
+    });
+}
+
 // フォームの値を検索画面のURLクエリに変換する
 // ラジオボタンは表示時から選択を変更した場合のみ含める（並び替え・界隈曲・ネタ曲は表示時にcookieの値が選択されており、含めなくても検索画面で同じ値が選択されるため）
 function formToSongsQuery() {

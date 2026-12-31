@@ -168,4 +168,4 @@
 - `/api/news/`（`POST`）: トップに表示するニュースの登録。管理者用で、APIキーが必要
 - `/api/song_edit_init/`: 曲の編集画面が使う、入力内容に合わせた曲の取得
 - `/api/word/candidates/`: 歌詞を作る機能が使う、置き換え候補の取得
-- `/api/html/song_cards` `/api/html/song_guessers` `/api/html/toast`: 画面の部品のHTML
+- `/api/html/song_cards` `/api/html/song_guessers` `/api/html/top_songs` `/api/html/toast`: 画面の部品のHTML

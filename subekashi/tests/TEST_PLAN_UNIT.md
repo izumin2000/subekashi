@@ -835,11 +835,11 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | PC向けグローバルヘッダーの配置（#1123） | `pc_menu_position`クッキーなし（トップ） | `#pc-global-header`が`#pc-header-menu`の中に1つだけ置かれる |
 | PC向けグローバルヘッダーの配置（#1123） | `pc_menu_position=aside`（サイド） | `#pc-header-menu`は無く、`#pc-global-header`が`#subekashi-header`より前に1つだけ置かれる |
 | フッターのプライバシーポリシーのリンク（#1170） | GETリクエスト | PCのフッター（`#footer-wrapper`）とスマホメニューのフッター（`#sp-menu-footer`）のそれぞれに、記事`privacy`（`/articles/privacy/`）へのリンクがある。記事は管理画面から作成するため、記事があるかは確認しない |
-| 投稿予定の表示（#376） | 投稿日が3日後・1日後・1日前・無しの曲 | 「投稿予定」の見出しが表示され、context["upcomingInsL"]は投稿日が未来の曲のみで、投稿日の早い順（1日後・3日後） |
+| 曲のカードはAPIで取得する（#1345） | 投稿日が未来の曲と投稿日の無い曲（どちらも未完成） | HTMLに曲のカード（`.song-card`）と曲のタイトルは無い。context["song_counts"]は新着2・投稿予定1・未完成2で、各セクション（`data-top-songs`）の見出しと、`--song-count`に曲数を持つ読み込み中の`.top-songs`が表示される |
+| 曲が無いセクション（#1345） | 曲が無い | `data-top-songs`のセクションが1つも無い |
+| 非表示の設定のセクション（#1345） | `is_shown_new`・`is_shown_upcoming`・`is_shown_lack`が`0` | `data-top-songs`のセクションが1つも無い |
+| 曲の表示設定のcookieの不正な値（#1345） | 投稿日が未来の未完成の曲が6曲あり、3つの設定が`3`・`abc`・`<script>` | HTTP 200で、context["song_counts"]は3つとも5 |
 | 投稿予定が無い（#376） | 投稿日が過去の曲のみ | 「投稿予定」の見出しが表示されない |
-| 投稿予定の曲数（#376） | 投稿日が未来の曲が11曲あり、`is_shown_upcoming`が無し・`5`・`10`・`15`・`0` | 5・5・10・11曲表示される。`0`（非表示）の場合はcontextに`upcomingInsL`が無く、見出しも表示されない |
-| 投稿予定の設定のcookieの不正な値（#376） | `is_shown_upcoming`が`3`・`abc`・`<script>` | HTTP 200で、デフォルトの5曲表示される |
-| 投稿予定の界隈曲・ネタ曲の表示設定（#376） | 投稿日が未来の界隈曲・界隈曲以外・ネタ曲 | cookie無し（`songrange=subeana`・`jokerange=off`）では界隈曲のみ、`songrange=all`・`jokerange=on`では3曲とも表示される（新着・未完成と同じく`Song.get_for_range`を使う） |
 | 投稿予定に削除した曲を出さない（#376） | 投稿日が未来の削除した曲（`is_removed=True`、#1239）のみ | 「投稿予定」の見出しが表示されない |
 | 投稿予定の「もっと見る」（#376） | 投稿日が未来の曲 | `/songs/?upload_time_gte=<今日の日付>&sort=upload_time&save_select=off`へのリンクがある。検索画面の投稿日の入力欄は日付のみのため、今日以降に投稿（予定）の曲を投稿日の早い順で検索し、保存した並び替えは上書きしない |
 | viewportのmetaタグ（#1058） | GETリクエスト | `<meta name="viewport" content="width=device-width,...">`が含まれ、余分な`meta=""`属性が無い |
@@ -1597,6 +1597,20 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | `categorys` の絞り込み（#423） | カテゴリが曲・アレンジ・音MADの曲が存在、`categorys=arrange,otomad` | 「カテゴリが有効です」「3件中2件ヒットしました」が含まれ、アレンジ・音MADの曲のカードのみが返される |
 | `categorys` の「以外」（#423） | カテゴリが曲・アレンジの曲が存在、`categorys=~song` | 「カテゴリが有効です」「2件中1件ヒットしました」が含まれ、アレンジの曲のカードのみが返される |
 
+#### 7-11-0. `top_songs` (`/api/html/top_songs`)（#1345）
+
+トップ画面の新着（`new`）・投稿予定（`upcoming`）・未完成（`lack`）の曲のカードのHTMLを、まとめて返す。設定はトップ画面と同じcookieを使う。
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| 新着の並び順 | 投稿日の無い完成した曲が3曲 | `new`は登録日の遅い順。`upcoming`・`lack`は空 |
+| 投稿予定の並び順（#376） | 投稿日が3日後・1日後・1日前・無しの曲 | `upcoming`は投稿日が未来の曲のみで、投稿日の早い順（1日後・3日後） |
+| 未完成の抽出 | 未完成の曲が7曲、完成した曲が1曲 | `lack`は未完成の曲のみを、重複せず5曲返す |
+| 曲数の設定 | 投稿日が未来の未完成の曲が11曲あり、3つの設定が無し・`0`・`5`・`10`・`15`・`3`・`abc`・`<script>` | 3つとも5・0・5・10・11・5・5・5曲。不正な値はデフォルトの5曲 |
+| 界隈曲・ネタ曲の表示設定 | 界隈曲・界隈曲以外・ネタ曲 | cookie無し（`songrange=subeana`・`jokerange=off`）では3つとも界隈曲のみ、`songrange=all`・`jokerange=on`では3曲とも返す |
+| 削除した曲（#1239） | 削除した曲（`is_removed=True`）のみ | 3つとも空 |
+| キャッシュさせない | GETリクエスト | `Cache-Control`に`no-store`がある（cookieの設定とランダムな抽出で内容が変わるため） |
+
 #### 7-11-1. `song_guessers` (`/api/html/song_guessers`)（#1126、#1124）
 
 | テストケース | 条件 | 期待結果 |
@@ -1606,9 +1620,9 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | sort指定時の並び順 | `sort=title` | 指定した並び順（タイトル順）で表示される |
 | 末尾のメッセージ | 候補が51件・1件・0件 | 51件は「これ以上の候補を表示する為には条件を絞ってください。」、1件は「これ以上の検索結果はありません。」、0件は「検索結果はありません。」で始まる |
 
-#### 7-11-2. `song_cards`・`song_guessers` のレート制限（#1188）
+#### 7-11-2. `song_cards`・`song_guessers`・`top_songs` のレート制限（#1188）
 
-`@ratelimit(key='ip', rate='2/second')`でIPごとに毎秒2回までに制限する。PythonAnywhereでは`REMOTE_ADDR`がロードバランサーのIPになり、全ユーザーが1つのIPとして数えられるため、`settings.RATELIMIT_IP_META_KEY`（`lib/ip.py`の`get_client_ip`）で`X-Real-IP`（無ければ`REMOTE_ADDR`）を使う。テストクライアントの`REMOTE_ADDR`は常に同じため、`X-Real-IP`ごとに数えられていることを確認できる。制限を超えたときのレスポンスの内容（429・`Retry-After`等）は結合テスト計画書の「16. レート制限フロー」で確認するため、ここではステータスだけを確認する。1秒の区切りをまたいでカウントがリセットされないよう、`django_ratelimit.core.time`をモックして時刻を固定する。各テストは両方のビューで確認する。
+`@ratelimit(key='ip', rate='2/second')`でIPごとに毎秒2回までに制限する。PythonAnywhereでは`REMOTE_ADDR`がロードバランサーのIPになり、全ユーザーが1つのIPとして数えられるため、`settings.RATELIMIT_IP_META_KEY`（`lib/ip.py`の`get_client_ip`）で`X-Real-IP`（無ければ`REMOTE_ADDR`）を使う。テストクライアントの`REMOTE_ADDR`は常に同じため、`X-Real-IP`ごとに数えられていることを確認できる。制限を超えたときのレスポンスの内容（429・`Retry-After`等）は結合テスト計画書の「16. レート制限フロー」で確認するため、ここではステータスだけを確認する。1秒の区切りをまたいでカウントがリセットされないよう、`django_ratelimit.core.time`をモックして時刻を固定する。各テストは全てのビューで確認する。
 
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
