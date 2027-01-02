@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import F, Prefetch
+from django.db.models import Prefetch
 from django.utils import timezone
 from config.local_settings import ERROR_DISCORD_URL
 from subekashi.constants.constants import SUBEANA_PLAYLIST_IDS
@@ -31,7 +31,7 @@ MAX_FAILURES = 10
 class Command(BaseCommand):
     help = (
         "カテゴリが曲のすべあな界隈曲の動画を、投稿年ごとのYouTubeの再生リストに追加する。"
-        f"再生リストに無い曲の動画を、投稿日時の古い順に1回の実行で{DAILY_LIMIT}本まで追加する（1日1回の実行を想定）"
+        f"再生リストに無い曲の動画を、追加する動画の投稿日時の古い順に1回の実行で{DAILY_LIMIT}本まで追加する（1日1回の実行を想定）"
     )
 
     def add_arguments(self, parser):
@@ -89,12 +89,12 @@ class Command(BaseCommand):
         send_discord(ERROR_DISCORD_URL, message)
         raise CommandError(message) from None
 
-    # YouTubeの動画がある追加の対象の曲を、投稿日時の古い順に返す。動画IDのリストはvideo_idsに入れる
+    # YouTubeの動画がある追加の対象の曲を返す。動画IDのリストはvideo_idsに入れる
     # is_limitedは作者の要望で検索にヒットしないようにしている曲のため、再生リストにも追加しない
     def get_target_songs(self):
         songs = (
             Song.objects.filter(category="song", is_subeana=True, is_deleted=False, is_limited=False)
-            .order_by(F("upload_time").asc(nulls_last=True), "pk")
+            .order_by("pk")
             .only("pk", "upload_time")
             .prefetch_related(Prefetch("links", queryset=SongLink.objects.order_by("pk")))
         )
@@ -106,9 +106,29 @@ class Command(BaseCommand):
                 targets.append(song)
         return targets
 
-    # 公開されている動画がある曲の(song_id, 追加する動画ID, 動画の投稿日時)を順に返す
+    # 公開されている動画のうち、最初に登録された動画を追加する
+    def choose_video_id(self, song, upload_times):
+        return next((video_id for video_id in song.video_ids if video_id in upload_times), None)
+
+    # 追加する動画の投稿日時の古い順（不明な曲は最後）に並べる
+    # 複数の動画がある曲のupload_timeは最も新しい動画の投稿日時で、追加する動画の投稿日時とは限らないためAPIで確認する
+    # 動画が1本の曲のupload_timeはその動画の投稿日時のため、呼び出しを増やさずに使う
+    def sort_by_video_upload_time(self, songs):
+        uncertain = [song for song in songs if len(song.video_ids) > 1 or song.upload_time is None]
+        upload_times = self.get_upload_times(
+            list(dict.fromkeys(video_id for song in uncertain for video_id in song.video_ids))
+        )
+
+        def sort_key(song):
+            upload_time = upload_times.get(self.choose_video_id(song, upload_times)) or song.upload_time
+            return upload_time is None, upload_time, song.pk
+
+        return sorted(songs, key=sort_key)
+
+    # 公開されている動画がある曲の(song_id, 追加する動画ID, 動画の投稿日時)を、動画の投稿日時の古い順に返す
     # 追加に失敗する呼び出しもクォータを50ユニット消費するため、先に1ユニットで50本まとめて公開状況を確認する
     def iter_addable_videos(self, pending, added_ids):
+        pending = self.sort_by_video_upload_time(pending)
         for i in range(0, len(pending), YOUTUBE_API_MAX_IDS):
             chunk = pending[i:i + YOUTUBE_API_MAX_IDS]
             upload_times = self.get_upload_times(
@@ -120,7 +140,7 @@ class Command(BaseCommand):
                 if not added_ids.isdisjoint(song.video_ids):
                     continue
 
-                video_id = next((video_id for video_id in song.video_ids if video_id in upload_times), None)
+                video_id = self.choose_video_id(song, upload_times)
                 if video_id is None:
                     self.stdout.write(f"公開されている動画が無いためスキップしました（song_id：{song.pk}）")
                     continue
