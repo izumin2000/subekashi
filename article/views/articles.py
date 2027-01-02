@@ -11,7 +11,8 @@ class ArticlesView(View):
         keyword = request.GET.get("keyword", "")
         
         
-        is_pinned_article = request.COOKIES.get("is_pinned_article", "True") == "True"
+        # ピンを外した人にも再び表示するときは番号を上げる。保存側（articles.html）のCookie名も合わせる
+        is_pinned_article = request.COOKIES.get("is_pinned_article_v2", "True") == "True"
         if is_pinned_article:
             articles_qs = (
                 Article.objects.filter(is_open=True, post_time__lte=timezone.now())

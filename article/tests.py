@@ -112,10 +112,23 @@ class ArticlesViewTest(TestCase):
             post_time=timezone.now() - timedelta(days=1),
             is_open=True,
         )
-        self.client.cookies["is_pinned_article"] = "False"
+        self.client.cookies["is_pinned_article_v2"] = "False"
         response = self.client.get("/articles/")
         articles = list(response.context["articles"])
         self.assertEqual(articles[0].article_id, self.article.article_id)
+
+    def test_old_pinned_cookie_does_not_unpin_howto_article(self):
+        Article.objects.create(
+            article_id="howToArticle",
+            title="使い方記事",
+            tag="howto",
+            post_time=timezone.now() - timedelta(days=1),
+            is_open=True,
+        )
+        self.client.cookies["is_pinned_article"] = "False"
+        response = self.client.get("/articles/")
+        articles = list(response.context["articles"])
+        self.assertEqual(articles[0].article_id, "howToArticle")
 
 
 class ArticleModelTest(TestCase):
