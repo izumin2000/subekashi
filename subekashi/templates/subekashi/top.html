@@ -28,91 +28,11 @@
 
 {% block content %}
 <section>
-    {% if request.COOKIES.news_type != "off" %}
-        <h1>ニュース</h1>
-        {% if request.COOKIES.news_type == "single" or not request.COOKIES.news_type %}
-            <div id="single-news-wrapper">
-                <div id="single-news-display">
-                    {{ news_htmls|safe }}
-                </div>
-                <div id="single-news-dots"></div>
-            </div>
-        {% elif request.COOKIES.news_type == "all" %}
-            <div id="all-news-display">
-                {{ news_htmls|safe }}
-            </div>
-        {% endif %}
-    {% endif %}
-    {% if is_shown_search != "off" %}
-        <h1>検索</h1>
-        <form action="{% url 'subekashi:songs' %}" method="GET" id="search-form">
-            {% if is_shown_search == "all" %}
-                {% include "subekashi/components/search_form.html" %}
-            {% else %}
-                <div class="form-col">
-                    <label for="keyword"><i class="fas fa-search"></i><span class="icon-p-big">キーワード</span></label>
-                    <input type="text" id="keyword" name="keyword" placeholder="タイトル・チャンネル名・歌詞・URL">
-                </div>
-            {% endif %}
-            <input type="submit" value="検索" id="searchsubmit">
-        </form>
-    {% endif %}
+    {# 設定画面で並べた順に表示する（#1421） #}
+    {% for section_template in top_section_templates %}
+        {% include section_template %}
+    {% endfor %}
 
-    {# 曲のカードは、表示後にtop.jsがAPI（html/top_songs）から取得して.top-songsに入れる（#1345） #}
-    {% if song_counts.new %}
-        <div data-top-songs="new">
-            <h1>新着</h1>
-            <div class="top-songs is-loading" style="--song-count: {{ song_counts.new }}"><span class="loading"></span></div>
-            <div class="action-buttons">
-                <a href="{% url 'subekashi:songs' %}" class="action-button black-action-button"><i class="fas fa-search"></i><span class="icon-p-big">もっと見る</span></a>
-                <a href="{% url 'subekashi:song_new' %}" class="action-button black-action-button"><i class="fa fa-plus"></i><span class="icon-p-big">曲を登録する</span></a>
-            </div>
-        </div>
-    {% endif %}
-
-    {% if song_counts.upcoming %}
-        <div data-top-songs="upcoming">
-            <h1>投稿予定</h1>
-            <div class="top-songs is-loading" style="--song-count: {{ song_counts.upcoming }}"><span class="loading"></span></div>
-            {# 検索画面の投稿日の入力欄は日付のみのため、今日以降に投稿（予定）の曲を検索する。並び替えは検索の保存設定を上書きしない（save_select=off） #}
-            <div class="action-buttons">
-                <a href="{% url 'subekashi:songs' %}?upload_time_gte={% now 'Y-m-d' %}&sort=upload_time&save_select=off" class="action-button black-action-button"><i class="fas fa-search"></i><span class="icon-p-big">もっと見る</span></a>
-            </div>
-        </div>
-    {% endif %}
-
-    {% if is_shown_ad %}
-        <h1>宣伝</h1>
-        <div class="youtube" id="ad">
-            <iframe id="player" src="https://www.youtube-nocookie.com/embed/{{ adIns.url | slice:'17:' }}?enablejsapi=1" title="YouTube video player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreenframeborder="0"></iframe>
-        </div>
-        <div class="action-buttons">
-            <a href="{% url 'subekashi:ad' %}" class="action-button black-action-button"><i class="fas fa-bullhorn"></i><span class="icon-p-big">宣伝する</span></a>
-            <a href="{% url 'subekashi:setting' %}#is_shown_ad" class="action-button black-action-button"><i class="fas fa-cog"></i><span class="icon-p-big">非表示にする</span></a>
-        </div>
-        {% csrf_token %}
-    {% endif %}
-
-    {% if aiInsL and request.COOKIES.is_shown_ai != "off" %}
-        <h1>作成された歌詞</h1>
-        {% for aiIns in aiInsL %}
-            <p class="lyrics">{{ aiIns.lyrics }}</p>
-        {% endfor %}
-        <div class="action-buttons">
-            <a href="{% url 'subekashi:ai' %}" class="action-button black-action-button"><i class="fas fa-align-center"></i><span class="icon-p-big">もっと見る</span></a>
-        </div>
-    {% endif %}
-
-    {% if song_counts.lack %}
-        <div data-top-songs="lack">
-            <h1>未完成</h1>
-            <div class="top-songs is-loading" style="--song-count: {{ song_counts.lack }}"><span class="loading"></span></div>
-            <div class="action-buttons">
-                <a href="{% url 'subekashi:songs' %}?is_lack=True" class="action-button black-action-button"><i class="fas fa-search"></i><span class="icon-p-big">もっと見る</span></a>
-            </div>
-        </div>
-    {% endif %}
- 
     <h1>おすすめ記事</h1>
     <div id="top-article">
         {% for article in RECOMEND_ARTICLES %}

@@ -24,10 +24,11 @@ window.addEventListener('DOMContentLoaded', function () {
 // フォームの選択をcookie・ブラウザが復元した状態に合わせ、操作のイベントを登録する
 // ページのJSのloadで、フォームの値を使う処理（検索・バッジの表示）より先に呼ぶ
 // preventScrollがtrueの場合は、入力欄を選択してもスクロールしない（トップ画面で初心者向け案内を表示している場合）
-function initSearchForm(preventScroll = false) {
+// canFocus(入力欄)がfalseの場合は、入力欄を選択しない（トップ画面で検索を下の方に並べた場合）
+function initSearchForm(preventScroll = false, canFocus = () => true) {
     restoreFormValuesFromCookies();
     syncSearchForm();
-    focusSearchForm(preventScroll);
+    focusSearchForm(preventScroll, canFocus);
     document.getElementById("search-form-radios").addEventListener('scroll', updateSearchFormRadiosScrollEnd);
 
     document.querySelectorAll('input[name="search-form"]').forEach((radioEle) => {
@@ -194,14 +195,14 @@ function scrollToSearchFormRadio(formName, behavior) {
 
 // PCの場合のみ、表示したフォームの最初のテキスト入力欄を選択する
 // ★タブでは、下の方の入力欄までスクロールしないよう、一番上のフォームに入力欄がある場合のみ選択する
-function focusSearchForm(preventScroll = false) {
+function focusSearchForm(preventScroll = false, canFocus = () => true) {
     const isPC = window.innerWidth > 960;
     if (!isPC) {
         return;
     }
 
     const textEle = document.querySelector('.search-form:not([hidden])')?.querySelector('input[type=text]');
-    if (textEle) {
+    if (textEle && canFocus(textEle)) {
         textEle.focus({ preventScroll });
     }
 }

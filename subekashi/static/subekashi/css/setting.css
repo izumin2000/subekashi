@@ -20,19 +20,19 @@ h2 {
     text-align: center;
 }
 
-/* ★タブの項目（#1349） */
-/* 検索画面の★タブの「表示する項目を編集」から開いたときに、ヘッダーに隠れないようにする */
-#search_custom_forms {
+/* 並べ替えられる一覧（トップ画面の項目 #1421・★タブの項目 #1349） */
+/* 検索画面の★タブの「表示する項目を編集」や、トップ画面の宣伝の「非表示にする」から開いたときに、ヘッダーに隠れないようにする */
+.setting-list-section, .setting-list .top-section-option {
     scroll-margin-top: 80px;
 }
 
-#search_custom_forms h3 {
+.setting-list-section h3 {
     margin: 0 0 15px 0;
     font-size: 22px;
     text-align: center;
 }
 
-#search_custom_forms ul {
+.setting-list {
     max-width: 420px;
     margin: 0 auto 20px auto;
     padding: 0;
@@ -41,7 +41,7 @@ h2 {
     overflow-anchor: none;
 }
 
-#search_custom_forms li {
+.setting-list li {
     position: relative; /* 移動中の項目をz-indexで上に重ねる */
     display: flex;
     align-items: center;
@@ -52,18 +52,18 @@ h2 {
     border-radius: 10px;
 }
 
-#search_custom_forms li input {
+.setting-list li input {
     flex-shrink: 0;
     margin: 0;
 }
 
-#search_custom_forms li label {
+.setting-list li label, .setting-list-label {
     flex: 1;
     margin: 0;
     text-align: left;
 }
 
-#search_custom_forms li button {
+.setting-list li button {
     flex-shrink: 0;
     width: 44px;
     height: 36px;
@@ -72,13 +72,47 @@ h2 {
     background-color: #444;
 }
 
-#search_custom_forms li button:hover, #search_custom_forms li button:active {
+/* 表示する内容のボタンは、選択肢を切り替えても矢印の位置がずれないように幅を固定する */
+.setting-list li .top-section-option {
+    width: 9em;
+    padding: 0;
+    color: #fff;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.setting-list li button:hover, .setting-list li button:active {
     background-color: #666;
 }
 
-#search_custom_forms li button:disabled {
+.setting-list li button:disabled {
     background-color: #444;
     box-shadow: none;
     opacity: 0.25;
     cursor: default;
+}
+
+/* 狭い画面では、項目名が折り返されないよう、表示する内容のボタンを項目名の下に置く */
+@media (max-width: 480px) {
+    #top_sections li {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        row-gap: 2px;
+    }
+
+    #top_sections .setting-list-label {
+        grid-area: 1 / 1;
+    }
+
+    #top_sections .top-section-option {
+        grid-area: 2 / 1;
+    }
+
+    #top_sections .move-up {
+        grid-area: 1 / 2 / 3 / 3;
+    }
+
+    #top_sections .move-down {
+        grid-area: 1 / 3 / 3 / 4;
+    }
 }

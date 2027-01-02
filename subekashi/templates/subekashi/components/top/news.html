@@ -1,0 +1,15 @@
+{% if news_type != "off" %}
+    <h1>ニュース</h1>
+    {% if news_type == "single" %}
+        <div id="single-news-wrapper">
+            <div id="single-news-display">
+                {{ news_htmls|safe }}
+            </div>
+            <div id="single-news-dots"></div>
+        </div>
+    {% else %}
+        <div id="all-news-display">
+            {{ news_htmls|safe }}
+        </div>
+    {% endif %}
+{% endif %}

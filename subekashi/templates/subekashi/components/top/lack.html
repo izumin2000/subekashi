@@ -1,0 +1,9 @@
+{% if song_counts.lack %}
+    <div data-top-songs="lack">
+        <h1>未完成</h1>
+        <div class="top-songs is-loading" style="--song-count: {{ song_counts.lack }}"><span class="loading"></span></div>
+        <div class="action-buttons">
+            <a href="{% url 'subekashi:songs' %}?is_lack=True" class="action-button black-action-button"><i class="fas fa-search"></i><span class="icon-p-big">もっと見る</span></a>
+        </div>
+    </div>
+{% endif %}

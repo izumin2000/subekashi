@@ -34,6 +34,27 @@
         </div>
     {% endfor %}
 
+    <div id="top_sections" class="setting-list-section">
+        <h3>表示する項目</h3>
+        <p class="setting-note">ボタンを押すと表示する内容が切り替わります。矢印で順番を変えると、トップ画面もこの順番で表示します。</p>
+        {# 切り替えボタンの読み上げの説明（aria-describedbyは非表示の要素の文字も読み上げる） #}
+        <span id="top-section-option-hint" hidden>押すと表示する内容が切り替わります</span>
+        <ul class="setting-list">
+            {% for section in top_section_items %}
+                <li data-value="{{ section.name }}">
+                    <span class="setting-list-label" id="top-section-{{ section.name }}"><i class="{{ section.icon }}"></i><span class="icon-p-big">{{ section.label }}</span></span>
+                    <button type="button" class="top-section-option" id="{{ section.setting }}" aria-describedby="top-section-{{ section.name }} top-section-option-hint" aria-live="polite">
+                        {% for option in section.options %}
+                            <span data-value="{{ option.value }}" {% if not option.selected %}hidden{% endif %}>{{ option.text }}</span>
+                        {% endfor %}
+                    </button>
+                    <button type="button" class="move-up" aria-label="{{ section.label }}を上へ"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="move-down" aria-label="{{ section.label }}を下へ"><i class="fas fa-arrow-down"></i></button>
+                </li>
+            {% endfor %}
+        </ul>
+    </div>
+
     <h2>検索画面</h2>
     {% for setting in search_settings %}
         <div class="form-col">
@@ -46,16 +67,16 @@
         </div>
     {% endfor %}
 
-    <div id="search_custom_forms">
+    <div id="search_custom_forms" class="setting-list-section">
         <h3>★タブの項目</h3>
         <p class="setting-note">検索画面の★タブに表示する項目を選べます。チェックした項目は上に移動し、この順番で表示します。</p>
-        <ul>
+        <ul class="setting-list">
             {% for form in custom_form_items %}
                 <li data-value="{{ form.value }}">
                     <input type="checkbox" id="custom-form-{{ form.value }}" {% if form.checked %}checked{% endif %}>
                     <label for="custom-form-{{ form.value }}"><i class="{{ form.icon }}"></i><span class="icon-p-big">{{ form.label }}</span></label>
-                    <button type="button" class="custom-form-up" aria-label="{{ form.label }}を上へ"><i class="fas fa-arrow-up"></i></button>
-                    <button type="button" class="custom-form-down" aria-label="{{ form.label }}を下へ"><i class="fas fa-arrow-down"></i></button>
+                    <button type="button" class="move-up" aria-label="{{ form.label }}を上へ"><i class="fas fa-arrow-up"></i></button>
+                    <button type="button" class="move-down" aria-label="{{ form.label }}を下へ"><i class="fas fa-arrow-down"></i></button>
                 </li>
             {% endfor %}
         </ul>
@@ -98,13 +119,15 @@
 {% block js %}
 <script defer nonce="{{ csp_nonce }}">
     const customFormList = document.querySelector('#search_custom_forms ul');
+    const topSectionList = document.querySelector('#top_sections ul');
     // 続けて変更した場合に古い値が後から保存されないよう、前の保存が終わってから次を保存する
-    let customFormsSaving = Promise.resolve();
+    let listSaving = Promise.resolve();
 
     window.addEventListener('load', function(){
         restoreFormValuesFromCookies();
         customFormList.addEventListener('change', handleCustomFormChange);
-        customFormList.addEventListener('click', handleCustomFormMove);
+        customFormList.addEventListener('click', e => handleMoveClick(e, updateCustomFormButtons, saveCustomForms));
+        topSectionList.addEventListener('click', handleTopSectionClick);
 
         // 全てのsetting-inputに変更イベントリスナーを追加
         const settingInputs = document.querySelectorAll('.setting-input');
@@ -132,13 +155,85 @@
         });
 
         restoreCustomForms(cookies['search_custom_forms']);
+        restoreTopSections(cookies);
+    }
+
+    // 並べ替えられる一覧（トップ画面の項目・★タブの項目）に共通の操作
+    function getListItems(listEle) {
+        return Array.from(listEle.children);
+    }
+
+    // namesの順に項目を上に並べる
+    function restoreListOrder(listEle, names) {
+        [...names].reverse().forEach(name => {
+            const itemEle = getListItems(listEle).find(ele => ele.dataset.value === name);
+            if (itemEle) {
+                listEle.prepend(itemEle);
+            }
+        });
+    }
+
+    // 並べ替えは、isMovableがtrueの項目（一覧の先頭にまとまっている）の中でのみできる
+    function updateMoveButtons(listEle, isMovable) {
+        const movableCount = getListItems(listEle).filter(isMovable).length;
+        getListItems(listEle).forEach((itemEle, index) => {
+            itemEle.querySelector('.move-up').disabled = !isMovable(itemEle) || index === 0;
+            itemEle.querySelector('.move-down').disabled = !isMovable(itemEle) || index >= movableCount - 1;
+        });
+    }
+
+    // 設定を、前の保存が終わってから保存する
+    function saveInOrder(key, value) {
+        listSaving = listSaving.then(() => saveSingleSetting(key, value));
+    }
+
+    // トップ画面の項目（#1421）。ボタンで表示する内容を切り替え、並び順がトップ画面の表示順になる
+    function restoreTopSections(cookies) {
+        topSectionList.querySelectorAll('.top-section-option').forEach(buttonEle => {
+            selectOption(buttonEle, cookies[buttonEle.id]);
+        });
+        if (cookies['top_sections']) {
+            restoreListOrder(topSectionList, cookies['top_sections'].split(','));
+        }
+        updateTopSectionButtons();
+    }
+
+    // ボタンの選択肢のうち、valueのものだけを表示する。該当する選択肢が無い場合は変えない
+    function selectOption(buttonEle, value) {
+        const optionEles = Array.from(buttonEle.children);
+        if (optionEles.some(ele => ele.dataset.value === value)) {
+            optionEles.forEach(ele => {
+                ele.hidden = ele.dataset.value !== value;
+            });
+        }
+    }
+
+    function handleTopSectionClick(e) {
+        const buttonEle = e.target.closest('.top-section-option');
+        if (buttonEle) {
+            switchToNextOption(buttonEle);
+        } else {
+            handleMoveClick(e, updateTopSectionButtons, saveTopSections);
+        }
+    }
+
+    function switchToNextOption(buttonEle) {
+        const optionEles = Array.from(buttonEle.children);
+        const nextIndex = (optionEles.findIndex(ele => !ele.hidden) + 1) % optionEles.length;
+        const value = optionEles[nextIndex].dataset.value;
+        selectOption(buttonEle, value);
+        saveInOrder(buttonEle.id, value);
+    }
+
+    function updateTopSectionButtons() {
+        updateMoveButtons(topSectionList, () => true);
+    }
+
+    function saveTopSections() {
+        saveInOrder('top_sections', getListItems(topSectionList).map(ele => ele.dataset.value).join(','));
     }
 
     // ★タブの項目（#1349）。チェックした項目を上にまとめ、その並び順が★タブの表示順になる
-    function getCustomFormItems() {
-        return Array.from(customFormList.children);
-    }
-
     function isCheckedItem(itemEle) {
         return itemEle.querySelector('input').checked;
     }
@@ -146,34 +241,25 @@
     function restoreCustomForms(cookieValue) {
         if (cookieValue !== undefined) {
             const formNames = cookieValue.split(',');
-            getCustomFormItems().forEach(itemEle => {
+            getListItems(customFormList).forEach(itemEle => {
                 itemEle.querySelector('input').checked = formNames.includes(itemEle.dataset.value);
             });
-            formNames.reverse().forEach(formName => {
-                const itemEle = getCustomFormItems().find(ele => ele.dataset.value === formName);
-                if (itemEle) {
-                    customFormList.prepend(itemEle);
-                }
-            });
+            restoreListOrder(customFormList, formNames);
         }
         updateCustomFormButtons();
     }
 
-    // 並べ替えはチェックした項目の中でのみできる
     function updateCustomFormButtons() {
-        const checkedCount = getCustomFormItems().filter(isCheckedItem).length;
-        getCustomFormItems().forEach((itemEle, index) => {
-            itemEle.querySelector('.custom-form-up').disabled = !isCheckedItem(itemEle) || index === 0;
-            itemEle.querySelector('.custom-form-down').disabled = !isCheckedItem(itemEle) || index >= checkedCount - 1;
-        });
+        updateMoveButtons(customFormList, isCheckedItem);
     }
 
     // moveで項目を並べ替え、移動前の位置から移動後の位置へ徐々にゆっくりになるように動かす（#1413）
     // 操作した項目（targetEle）は、他の項目とすれ違うときに上に重ねる
     function moveWithAnimation(targetEle, move) {
-        const itemEles = getCustomFormItems();
+        const listEle = targetEle.parentElement;
+        const itemEles = getListItems(listEle);
         // スクロールの影響を受けないよう、一覧の上端からの位置で比べる
-        const getTop = ele => ele.getBoundingClientRect().top - customFormList.getBoundingClientRect().top;
+        const getTop = ele => ele.getBoundingClientRect().top - listEle.getBoundingClientRect().top;
         // 移動中に続けて操作した場合は、表示している位置から動かすため、位置を取得してから前のアニメーションを止める
         const previousTops = new Map(itemEles.map(ele => [ele, getTop(ele)]));
         itemEles.forEach(ele => ele.getAnimations().forEach(animation => animation.cancel()));
@@ -198,15 +284,16 @@
     // チェックした項目はチェックした項目の末尾に、外した項目はその直後に移動する
     function handleCustomFormChange(e) {
         const itemEle = e.target.closest('li');
-        const firstUncheckedEle = getCustomFormItems().find(ele => ele !== itemEle && !isCheckedItem(ele));
+        const firstUncheckedEle = getListItems(customFormList).find(ele => ele !== itemEle && !isCheckedItem(ele));
         moveWithAnimation(itemEle, () => customFormList.insertBefore(itemEle, firstUncheckedEle || null));
         e.target.focus({ preventScroll: true });
         updateCustomFormButtons();
         saveCustomForms();
     }
 
-    function handleCustomFormMove(e) {
-        const buttonEle = e.target.closest('button');
+    // 上下のボタンで項目を移動する
+    function handleMoveClick(e, updateButtons, save) {
+        const buttonEle = e.target.closest('.move-up, .move-down');
         if (!buttonEle) {
             return;
         }
@@ -214,24 +301,23 @@
         // 押したボタンからフォーカスが外れないよう、押した項目ではなく隣の項目を移動する
         const itemEle = buttonEle.closest('li');
         moveWithAnimation(itemEle, () => {
-            if (buttonEle.classList.contains('custom-form-up')) {
+            if (buttonEle.classList.contains('move-up')) {
                 itemEle.after(itemEle.previousElementSibling);
             } else {
                 itemEle.before(itemEle.nextElementSibling);
             }
         });
-        updateCustomFormButtons();
+        updateButtons();
 
         // 端まで移動してボタンが押せなくなった場合は、反対向きのボタンを選択する
         if (buttonEle.disabled) {
-            itemEle.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+            itemEle.querySelector('.move-up:not(:disabled), .move-down:not(:disabled)')?.focus({ preventScroll: true });
         }
-        saveCustomForms();
+        save();
     }
 
     function saveCustomForms() {
-        const value = getCustomFormItems().filter(isCheckedItem).map(ele => ele.dataset.value).join(',');
-        customFormsSaving = customFormsSaving.then(() => saveSingleSetting('search_custom_forms', value));
+        saveInOrder('search_custom_forms', getListItems(customFormList).filter(isCheckedItem).map(ele => ele.dataset.value).join(','));
     }
 
     async function handleInputChange(e) {
