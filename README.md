@@ -437,6 +437,14 @@ curl -X PATCH https://lyrics.imicomweb.com/api/song/{song_id}/ \
 ### 完全に削除する
 `python manage.py delete <song_id>`を実行します。曲のURLは「削除された曲のURL」（`SongLink.is_removed`がTrue）になり、再び登録できなくなります。URLを登録できるままにする場合は、`--keep-links`を付けます。
 
+## 作成歌詞の掲載（管理者向け）
+トップと`/ai/`には、全て蛇の目の所為です。が作成した歌詞のうち、`score`が5のものを掲載します。公開APIで付けられる評価は1〜4のため、掲載する歌詞は管理サイトで選びます。
+
+1. 管理サイトの作成歌詞の一覧（`/admin/subekashi/ai/`）で、「genetype」を「janome」、「score」を「4」で絞り込む
+2. 掲載する歌詞の`score`を5にして保存する
+
+トップに出るのは、`score`が5の歌詞のうちidが新しい11件です。掲載をやめるときは、`score`を4以下にします。
+
 ## 死活監視（管理者向け）
 GitHub Actions（`.github/workflows/healthcheck.yml`）が15分ごとに本番の`/health/`にアクセスします。`/health/`は、アプリが応答してDBに接続できれば200を返します。30秒空けて3回とも失敗すると、Discordに通知します。復旧するまで、実行のたびに通知されます。
 

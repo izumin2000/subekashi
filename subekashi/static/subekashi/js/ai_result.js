@@ -59,7 +59,14 @@ function copyBest() {
 }
 
 document.querySelectorAll("input[data-score]").forEach(radioEle => {
-    radioEle.addEventListener("input", () => setScore(radioEle.dataset.aiId, Number(radioEle.dataset.score)));
+    radioEle.addEventListener("input", () => {
+        // 単語を入れ替えた行は画面の歌詞と保存されている歌詞が違うため、評価を送らない
+        if (radioEle.closest(".ai-ins").querySelector(".word-token-swapped")) return;
+        // 5点はトップへの掲載を意味し、管理サイトでしか付けられないため、「最高」は送らずコピーする行の選択にだけ使う（#1412）
+        const score = Number(radioEle.dataset.score);
+        if (score === 5) return;
+        setScore(radioEle.dataset.aiId, score);
+    });
 });
 document.getElementById("copy").addEventListener("click", copyBest);
 document.getElementById("regenerate").addEventListener("click", regenerate);

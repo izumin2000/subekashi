@@ -61,8 +61,7 @@ def tokenize_ai_instances(ai_queryset):
 def tokenize_lyrics_with_index(lyrics):
     """
     歌詞1件分を単語ごとに分割し、連番のindexを付与して返す。
-    AiWordSwapView側で、クライアントが指定したtoken_indexに対応する単語を
-    特定するために使う。
+    manage.py aiが、入れ替える単語をindexで特定するために使う。
     """
     tokens = _tokenize_text(lyrics)
     for index, token in enumerate(tokens):

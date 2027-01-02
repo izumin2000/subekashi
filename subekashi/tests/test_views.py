@@ -3337,6 +3337,57 @@ class ContactAdminTest(TestCase):
 
 
 @override_settings(STORAGES=STATIC_STORAGE)
+class AiAdminTest(TestCase):
+    """管理サイトの作成歌詞の一覧のテスト（#1412）
+
+    公開APIでは5点を付けられないため、トップに掲載する歌詞は管理サイトで選ぶ
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.client.force_login(User.objects.create_superuser("admin", password="password"))
+        self.ai = Ai.objects.create(lyrics="管理サイトの歌詞", score=4, genetype="janome")
+        self.url = reverse("admin:subekashi_ai_changelist")
+
+    def test_changelist_can_filter_by_score(self):
+        Ai.objects.create(lyrics="悪い評価の歌詞", score=1, genetype="janome")
+
+        response = self.client.get(self.url, {"score__exact": "4"})
+
+        self.assertContains(response, "管理サイトの歌詞")
+        self.assertNotContains(response, "悪い評価の歌詞")
+
+    def test_changelist_can_feature_lyrics(self):
+        response = self.client.post(self.url, {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "1",
+            "form-0-id": str(self.ai.id),
+            "form-0-score": "5",
+            "_save": "保存",
+        })
+
+        self.assertEqual(response.status_code, 302)
+        self.ai.refresh_from_db()
+        self.assertEqual(self.ai.score, 5)
+        self.assertContains(self.client.get(reverse("subekashi:top")), "管理サイトの歌詞")
+
+    def test_changelist_rejects_score_out_of_range(self):
+        for score in ("6", "-1"):
+            with self.subTest(score=score):
+                response = self.client.post(self.url, {
+                    "form-TOTAL_FORMS": "1",
+                    "form-INITIAL_FORMS": "1",
+                    "form-0-id": str(self.ai.id),
+                    "form-0-score": score,
+                    "_save": "保存",
+                })
+
+                self.assertEqual(response.status_code, 200)
+                self.ai.refresh_from_db()
+                self.assertEqual(self.ai.score, 4)
+
+
+@override_settings(STORAGES=STATIC_STORAGE)
 class EditorViewTest(TestCase):
     """EditorView (/editor/<id>/) のテスト"""
 

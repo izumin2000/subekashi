@@ -478,9 +478,8 @@ class BannedEditorMiddlewareTest(TestCase):
     def api_requests(self):
         json_type = "application/json"
         return [
-            ("単語の入れ替え", "post", "/api/ai/swap/", {"base_id": self.ai.id, "token_index": 0, "candidate": "あ"}, json_type),
-            ("作成歌詞の評価", "put", f"/api/ai/{self.ai.id}/", {"score": 5}, json_type),
-            ("作成歌詞の評価（PATCH）", "patch", f"/api/ai/{self.ai.id}/", {"score": 5}, json_type),
+            ("作成歌詞の評価", "put", f"/api/ai/{self.ai.id}/", {"score": 4}, json_type),
+            ("作成歌詞の評価（PATCH）", "patch", f"/api/ai/{self.ai.id}/", {"score": 4}, json_type),
             ("宣伝のクリック", "put", f"/api/ad/{self.ad.id}/", {"click": 5}, json_type),
             ("設定の保存", "post", "/api/setting/save/", {"cookies": {"theme": "dark"}}, json_type),
             ("公開の設定", "put", "/api/editor/is_open", {"ip": "a" * 30, "is_open": False}, json_type),

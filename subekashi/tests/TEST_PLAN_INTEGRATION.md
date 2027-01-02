@@ -705,13 +705,13 @@ YouTube Data API は外部サービスのため、`unittest.mock.patch` でモ�
 
 ---
 
-### 12. 作成結果の単語クリック入れ替えフロー（#1053）
+### 12. 作成結果の単語クリック入れ替えフロー（#1053、#1412）
 
-**テストファイル**: `tests/test_views.py`（`AiViewTest` / `AiResultViewTest`）、`tests/test_api.py`（`WordCandidatesViewTest` / `AiWordSwapViewTest`）
+**テストファイル**: `tests/test_views.py`（`AiViewTest` / `AiResultViewTest`）、`tests/test_api.py`（`WordCandidatesViewTest` / `AiWordSwapRemovedTest`）
 
-単語クリック入れ替え機能は `ai/result/`（作成結果）にのみ提供する（方針転換により`ai/`＝最高評価の歌詞では提供しない）。`ai/result/`の表示（歌詞の単語分割・クリック可否の判定） → 候補取得API → 入れ替えPOSTによる新規`Ai`作成までの一連の流れを、HTTPリクエスト単位で連携させて検証する。ブラウザ側のクリック操作・ポップアップ表示（`word_swap.js`）自体はDjangoテストの対象外のため、実サーバー起動 + `curl`/Playwrightによる手動確認で代替した（本PR作成時に実施済み）。
+単語クリック入れ替え機能は `ai/result/`（作成結果）にのみ提供する（方針転換により`ai/`＝最高評価の歌詞では提供しない）。`ai/result/`の表示（歌詞の単語分割・クリック可否の判定） → 候補取得API までをHTTPリクエスト単位で連携させて検証する。選んだ単語は`word_swap.js`が画面の表示だけを書き換え、サーバーには保存しない（#1412）。ブラウザ側のクリック操作・表示の書き換え・評価の送信（`word_swap.js`・`ai_result.js`）はDjangoテストの対象外のため、実サーバー起動 + Playwrightで確認する。
 
-#### 12-1. 表示から候補取得、入れ替え保存までの一連の流れ
+#### 12-1. 表示から候補取得までの一連の流れ
 
 | 項目 | 内容 |
 | --- | --- |
@@ -720,17 +720,14 @@ YouTube Data API は外部サービスのため、`unittest.mock.patch` でモ�
 | 検証1 | レスポンスに`走る`が`class="word-token"`（クリック可能）として含まれる |
 | 操作2 | `GET /api/word/candidates/?word=走る&hinshi=動詞` |
 | 検証2 | `{"candidates": ["駆ける"]}` が返る |
-| 操作3 | `POST /api/ai/swap/` に `{"base_id": <ai.id>, "token_index": 2, "candidate": "駆ける"}` |
-| 検証3 | HTTP 201、`lyrics="私は駆ける"`, `score=0` の新規`Ai`レコードが作成される |
-| 検証4 | 元の`Ai(lyrics="私は走る")`は変更されない |
 
-#### 12-2. 不正な入れ替えリクエストの拒否
+#### 12-2. 入れ替えた歌詞は保存できない
 
 | 項目 | 内容 |
 | --- | --- |
 | 前提 | 12-1と同じ |
-| 操作 | `POST /api/ai/swap/` に `Word`に存在しない`candidate`を指定 |
-| 検証 | HTTP 400、`Ai`レコードは作成されない（`Ai.objects.count()`が変化しない） |
+| 操作 | `POST /api/ai/swap/` に `{"base_id": <ai.id>, "token_index": 2, "candidate": "駆ける"}` |
+| 検証 | HTTP 405、`Ai`レコードは増えず、元の歌詞も変わらない |
 
 #### 12-3. 最高評価の歌詞（`ai/`）は単語入れ替え機能を提供しない（方針転換）
 
@@ -740,13 +737,19 @@ YouTube Data API は外部サービスのため、`unittest.mock.patch` でモ�
 | 操作 | `GET /ai/` |
 | 検証 | Word候補が存在していても`class="word-token"`は含まれず、歌詞はプレーンテキストで表示される |
 
-#### 12-4. 同じ入れ替え結果の重複防止
+#### 12-4. ブラウザでの入れ替えと評価（手動確認）
 
 | 項目 | 内容 |
 | --- | --- |
 | 前提 | 12-1と同じ |
-| 操作 | 同一の`base_id`・`token_index`・`candidate`で`POST /api/ai/swap/`を2回実行 |
-| 検証 | 2回とも同じ`Ai`レコードのidが返り、新規レコードは1件しか作成されない |
+| 操作1 | `/ai/result/`で単語をクリックし、候補を選ぶ |
+| 検証1 | 画面の単語が書き換わる。`/api/ai/swap/`への通信はなく、再読み込みすると元に戻る |
+| 操作2 | 入れ替えた行の評価を選ぶ |
+| 検証2 | `PUT /api/ai/<id>/`を送らない |
+| 操作3 | 入れ替えていない行で「最高」を選び、続けて「普通」を選ぶ |
+| 検証3 | 「最高」では何も送らず、「普通」では`{"score": 3}`を送る |
+| 操作4 | 入れ替えた行で「最高」を選び、「最高の行をコピー」を押す |
+| 検証4 | 入れ替え後の歌詞がコピーされる |
 
 ---
 
@@ -1185,7 +1188,7 @@ iframeの読み込み・CSP違反・cookieの保存はDjangoテストでは確�
 | 項目 | 内容 |
 | --- | --- |
 | 前提 | `127.0.0.1`の`Editor`が`is_banned=True`。曲・削除済みの曲・作者・別名・`Ai`・`Ad`がある |
-| 操作 | 曲の登録・編集・削除・削除の取り消し、別名の追加・編集・削除、名義の統一、お問い合わせ、宣伝のフォームのあるページを`Referer`にしてPOST。続けて`/api/`の単語の入れ替え・作成歌詞の評価・宣伝のクリック・設定の保存・公開の設定・ニュースの登録・曲の削除と作成・お問い合わせをPOST・PUT・PATCH・DELETE |
+| 操作 | 曲の登録・編集・削除・削除の取り消し、別名の追加・編集・削除、名義の統一、お問い合わせ、宣伝のフォームのあるページを`Referer`にしてPOST。続けて`/api/`の作成歌詞の評価・宣伝のクリック・設定の保存・公開の設定・ニュースの登録・曲の削除と作成・お問い合わせをPOST・PUT・PATCH・DELETE |
 | 検証1 | フォームは`<Refererのパス>?toast=banned`への303、`/api/`はJSONの403（`{"detail": "処理を完了できませんでした。"}`）。どちらも曲・作者・別名・`Ai`・`Ad`・`History`・`Contact`・`SongLink`・`Editor`が変わらず、Discordに送信されない |
 | 検証2 | ブラウザのフォーム送信（`Sec-Fetch-Mode: navigate`）を`Referer`なし、または他のサイト・管理サイトの`Referer`で行うと、500のページを表示する。fetch・XHRなど（`Sec-Fetch-Mode`が`navigate`以外、`X-Requested-With`、`Accept: application/json`、JSONの`Content-Type`）からフォームのURLにPOSTすると、リダイレクトせず（`Location`なし）JSONの403を返す |
 | 検証3 | 同じIPのGET・HEADで、トップ・曲・登録・編集・別名一覧・お問い合わせ・宣伝が開ける。検索のPOST（`/songs/`）もできる |

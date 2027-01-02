@@ -49,9 +49,3 @@ class Word(models.Model):
         )
         random.shuffle(candidates)
         return candidates[:limit]
-
-    @classmethod
-    def is_valid_candidate(cls, word, hinshi, katsuyou, candidate):
-        if word == candidate:
-            return False
-        return cls.objects.filter(hinshi=hinshi, katsuyou=katsuyou, candidate=candidate).exists()
