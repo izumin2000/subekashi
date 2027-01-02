@@ -33,6 +33,8 @@ function initSearchForm(preventScroll = false) {
     document.querySelectorAll('input[name="search-form"]').forEach((radioEle) => {
         radioEle.addEventListener('change', () => {
             showSearchForm(radioEle.value);
+            // 別のタブの設定画面で★タブの項目を変えた場合に、★タブの案内とバッジも合わせる
+            renderFilterStatus();
             // キーボードでラジオボタンを選択している場合は、続けて選択できるようフォーカスを移さない
             if (!radioEle.matches(':focus-visible')) {
                 focusSearchForm();
@@ -306,7 +308,7 @@ function isFilteredForm(formEle) {
     return formEle.value !== "";
 }
 
-// 以下の3つの判定と、フィルタの案内（renderOverrideInfos・songs.jsのrenderSearchInfo）の条件は、
+// 以下の3つの判定と、フィルタの案内（getOverrides・songs.jsのrenderSearchInfo）の条件は、
 // lib/song_filterset.pyのSongFilter.qs・filter_queryset、lib/query_utils.pyのhas_*_filter_or_sort / has_upload_time_sortと揃える
 function hasViewFilterOrSort(query) {
     return "view_lte" in query || ["view", "-view"].includes(query.sort);
