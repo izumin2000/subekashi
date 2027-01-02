@@ -952,6 +952,26 @@ class AiModelTest(TestCase):
         self.assertEqual(Ai.objects.get(lyrics="既に存在する歌詞", genetype="janome").score, 3)
         self.assertTrue(Ai.objects.filter(lyrics="新しい歌詞", genetype="janome").exists())
 
+    def test_update_unfeatured_score_updates_score(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+
+        self.assertTrue(Ai.update_unfeatured_score(ai.pk, 4))
+
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 4)
+
+    def test_update_unfeatured_score_keeps_featured_lyrics(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=5, genetype="janome")
+
+        self.assertFalse(Ai.update_unfeatured_score(ai.pk, 1))
+
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 5)
+
+    def test_update_unfeatured_score_of_missing_record(self):
+        self.assertFalse(Ai.update_unfeatured_score(1, 1))
+        self.assertFalse(Ai.objects.exists())
+
 
 class WordModelTest(TestCase):
     """Word モデルのテスト"""

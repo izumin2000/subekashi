@@ -17,7 +17,6 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from django.urls import URLResolver, resolve
 from django.utils import timezone
 from rest_framework.test import APIClient
-from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from article.models import Article
 from subekashi import urls as subekashi_urls
@@ -751,29 +750,30 @@ class AiAPIUpdateTest(TestCase):
         ai.refresh_from_db()
         self.assertEqual(ai.score, 2)
 
-    def test_lyrics_featured_after_validation_is_not_overwritten(self):
+    def _put_with_concurrent_change(self, ai, change):
+        # 検証の後、更新の前に、管理サイトで掲載・削除された状態にする
+        def validate(serializer, attrs):
+            change(Ai.objects.filter(pk=ai.pk))
+            return attrs
+
+        with patch.object(AiSerializer, "validate", autospec=True, side_effect=validate):
+            return self.client.put(f"/api/ai/{ai.id}/", data={"score": 1}, format="json")
+
+    def test_lyrics_featured_after_validation_returns_409(self):
         ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
-        serializer = AiSerializer(ai, data={"score": 1})
-        self.assertTrue(serializer.is_valid())
-        # 検証の後、保存の前に管理サイトで掲載された状態にする
-        Ai.objects.filter(pk=ai.pk).update(score=5)
 
-        with self.assertRaises(ValidationError):
-            serializer.save()
+        response = self._put_with_concurrent_change(ai, lambda rows: rows.update(score=5))
 
+        self.assertEqual(response.status_code, 409)
         ai.refresh_from_db()
         self.assertEqual(ai.score, 5)
 
-    def test_lyrics_deleted_after_validation_is_not_restored(self):
+    def test_lyrics_deleted_after_validation_returns_409(self):
         ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
-        serializer = AiSerializer(ai, data={"score": 1})
-        self.assertTrue(serializer.is_valid())
-        # 検証の後、保存の前に管理サイトで削除された状態にする
-        Ai.objects.filter(pk=ai.pk).delete()
 
-        with self.assertRaises(ValidationError):
-            serializer.save()
+        response = self._put_with_concurrent_change(ai, lambda rows: rows.delete())
 
+        self.assertEqual(response.status_code, 409)
         self.assertFalse(Ai.objects.exists())
 
     def test_patch_score(self):

@@ -2023,8 +2023,8 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | PATCH | `{"score": 1}` | HTTP 200、`score`が変わる |
 | 同じ点数を送り直す | `score=2`の`Ai`に`{"score": 2}` | HTTP 200 |
 | 項目の無いPATCH | `{}` | HTTP 200、`score`は変わらない |
-| 検証の後に掲載された歌詞 | 検証の後、保存の前に`score`が5になる | `ValidationError`、`score`は5のまま |
-| 検証の後に削除された歌詞 | 検証の後、保存の前に削除される | `ValidationError`、削除した`Ai`は復活しない |
+| 検証の後に掲載された歌詞 | 検証の後、更新の前に`score`が5になる | HTTP 409、`score`は5のまま |
+| 検証の後に削除された歌詞 | 検証の後、更新の前に削除される | HTTP 409、削除した`Ai`は復活しない |
 
 #### 8-5. `SongEditInitView` (`/api/song_edit_init/`)（#1135）
 
@@ -2589,6 +2589,9 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | `genetype="janome"`のlyricsユニーク制約 | 同じ`lyrics`・`genetype="janome"`で2件作成 | `IntegrityError` が発生（部分インデックス、MySQL移行時は要注意） |
 | ユニーク制約はgenetype="janome"のみ対象 | 同じ`lyrics`だが`genetype`が異なる（例:`"model"`と`"janome"`） | `IntegrityError` は発生しない |
 | `bulk_create(ignore_conflicts=True)`との組み合わせ | 既存の`genetype="janome"`レコードと同じ`lyrics`を含む複数件を`bulk_create` | 例外を投げず、重複する1件だけがスキップされ、他の正当な行は作成される |
+| `update_unfeatured_score(pk, score)`（#1412） | 掲載中でないレコード | `True`を返し、`score`が変わる |
+| `update_unfeatured_score(pk, score)`（掲載中） | `score=5`のレコード | `False`を返し、`score`は5のまま |
+| `update_unfeatured_score(pk, score)`（存在しない） | 存在しない`pk` | `False`を返し、レコードは作られない |
 
 #### 11-9. `Stats` モデル（月次統計、#334）
 

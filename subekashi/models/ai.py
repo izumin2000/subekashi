@@ -41,6 +41,12 @@ class Ai(models.Model):
     def __str__(self):
         return self.lyrics
 
+    # 読み込んだ後に掲載・削除された歌詞を上書きしないように、掲載中でない行の点数だけを書き換える。
+    # 書き換える行が無ければFalseを返す
+    @classmethod
+    def update_unfeatured_score(cls, pk, score):
+        return bool(cls.objects.filter(pk=pk).exclude(score=cls.SCORE_FEATURED).update(score=score))
+
     @classmethod
     def get_top_scored(cls):
         return cls.objects.filter(genetype=cls.GENETYPE_JANOME, score=cls.SCORE_FEATURED)
