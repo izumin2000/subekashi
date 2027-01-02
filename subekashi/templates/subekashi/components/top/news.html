@@ -1,13 +1,13 @@
-{% if request.COOKIES.news_type != "off" %}
+{% if news_type != "off" %}
     <h1>ニュース</h1>
-    {% if request.COOKIES.news_type == "single" or not request.COOKIES.news_type %}
+    {% if news_type == "single" %}
         <div id="single-news-wrapper">
             <div id="single-news-display">
                 {{ news_htmls|safe }}
             </div>
             <div id="single-news-dots"></div>
         </div>
-    {% elif request.COOKIES.news_type == "all" %}
+    {% else %}
         <div id="all-news-display">
             {{ news_htmls|safe }}
         </div>

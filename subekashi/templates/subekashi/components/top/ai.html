@@ -1,4 +1,4 @@
-{% if aiInsL and request.COOKIES.is_shown_ai != "off" %}
+{% if aiInsL %}
     <h1>作成された歌詞</h1>
     {% for aiIns in aiInsL %}
         <p class="lyrics">{{ aiIns.lyrics }}</p>

@@ -34,14 +34,16 @@
         </div>
     {% endfor %}
 
-    <div id="top_sections">
+    <div id="top_sections" class="setting-list-section">
         <h3>表示する項目</h3>
         <p class="setting-note">ボタンを押すと表示する内容が切り替わります。矢印で順番を変えると、トップ画面もこの順番で表示します。</p>
+        {# 切り替えボタンの読み上げの説明（aria-describedbyは非表示の要素の文字も読み上げる） #}
+        <span id="top-section-option-hint" hidden>押すと表示する内容が切り替わります</span>
         <ul class="setting-list">
             {% for section in top_section_items %}
                 <li data-value="{{ section.name }}">
                     <span class="setting-list-label" id="top-section-{{ section.name }}"><i class="{{ section.icon }}"></i><span class="icon-p-big">{{ section.label }}</span></span>
-                    <button type="button" class="top-section-option" id="{{ section.setting }}" aria-describedby="top-section-{{ section.name }}">
+                    <button type="button" class="top-section-option" id="{{ section.setting }}" aria-describedby="top-section-{{ section.name }} top-section-option-hint" aria-live="polite">
                         {% for option in section.options %}
                             <span data-value="{{ option.value }}" {% if not option.selected %}hidden{% endif %}>{{ option.text }}</span>
                         {% endfor %}
@@ -65,7 +67,7 @@
         </div>
     {% endfor %}
 
-    <div id="search_custom_forms">
+    <div id="search_custom_forms" class="setting-list-section">
         <h3>★タブの項目</h3>
         <p class="setting-note">検索画面の★タブに表示する項目を選べます。チェックした項目は上に移動し、この順番で表示します。</p>
         <ul class="setting-list">
@@ -125,8 +127,7 @@
         restoreFormValuesFromCookies();
         customFormList.addEventListener('change', handleCustomFormChange);
         customFormList.addEventListener('click', e => handleMoveClick(e, updateCustomFormButtons, saveCustomForms));
-        topSectionList.addEventListener('click', e => handleMoveClick(e, updateTopSectionButtons, saveTopSections));
-        topSectionList.addEventListener('click', handleTopSectionOptionClick);
+        topSectionList.addEventListener('click', handleTopSectionClick);
 
         // 全てのsetting-inputに変更イベントリスナーを追加
         const settingInputs = document.querySelectorAll('.setting-input');
@@ -207,12 +208,16 @@
         }
     }
 
-    function handleTopSectionOptionClick(e) {
+    function handleTopSectionClick(e) {
         const buttonEle = e.target.closest('.top-section-option');
-        if (!buttonEle) {
-            return;
+        if (buttonEle) {
+            switchToNextOption(buttonEle);
+        } else {
+            handleMoveClick(e, updateTopSectionButtons, saveTopSections);
         }
+    }
 
+    function switchToNextOption(buttonEle) {
         const optionEles = Array.from(buttonEle.children);
         const nextIndex = (optionEles.findIndex(ele => !ele.hidden) + 1) % optionEles.length;
         const value = optionEles[nextIndex].dataset.value;

@@ -603,6 +603,26 @@ class TopViewTest(TestCase):
 
         self.assertEqual(self._get_section_headings(response), ["未完成"])
 
+    def test_sections_with_invalid_display_cookie_are_default(self):
+        """ニュース・宣伝・作成された歌詞の表示設定のcookieが不正な値の場合は、他の項目と同じくデフォルトの表示にする（#1421）"""
+        self._create_all_section_contents()
+        for name in ["news_type", "is_shown_ad", "is_shown_ai"]:
+            self.client.cookies[name] = "<script>"
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertContains(response, 'id="single-news-wrapper"')
+        self.assertEqual(self._get_section_headings(response), ["ニュース", "検索", "新着", "投稿予定", "宣伝", "作成された歌詞", "未完成"])
+        self.assertNotContains(response, "<script>alert")
+
+    def test_ad_player_allows_fullscreen(self):
+        """宣伝の動画は全画面表示でき、枠線を付けない（#1421）"""
+        response = self.client.get(reverse("subekashi:top"))
+        player = BeautifulSoup(response.content, "html.parser").find(id="player")
+
+        self.assertTrue(player.has_attr("allowfullscreen"))
+        self.assertEqual(player["frameborder"], "0")
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class SongsViewTest(TestCase):
@@ -7769,7 +7789,7 @@ class SettingViewTest(TestCase):
         """トップ画面の検索の表示の設定は「キーワードのみ」「全て表示」「非表示」の順に切り替え、cookieが無い場合は「キーワードのみ」が選択される（#585・#1421）"""
         response = self.client.get(reverse("subekashi:setting"))
 
-        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_search" aria-describedby="top-section-search">')
+        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_search" aria-describedby="top-section-search top-section-option-hint" aria-live="polite">')
         self.assertEqual(self._get_search_display_options(response), [
             ("on", "キーワードのみ", True),
             ("all", "全て表示", False),
@@ -7794,7 +7814,8 @@ class SettingViewTest(TestCase):
         """トップ画面の投稿予定の表示の設定は、5曲・10曲・15曲・非表示の順に切り替え、cookieが無い場合は「5曲表示」が選択される（#376・#1421）"""
         response = self.client.get(reverse("subekashi:setting"))
 
-        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_upcoming" aria-describedby="top-section-upcoming">')
+        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_upcoming" aria-describedby="top-section-upcoming top-section-option-hint" aria-live="polite">')
+        self.assertContains(response, '<span id="top-section-option-hint" hidden>押すと表示する内容が切り替わります</span>')
         self.assertEqual(self._get_upcoming_options(response), [
             ("5", "5曲表示", True),
             ("10", "10曲表示", False),
@@ -7912,7 +7933,7 @@ class SettingViewTest(TestCase):
 
         others = [(form["value"], False) for form in SEARCH_FORMS if form["value"] != "keyword"]
         self.assertEqual(self._get_custom_form_items(response), [("keyword", True), *others])
-        self.assertContains(response, '<div id="search_custom_forms">')
+        self.assertContains(response, '<div id="search_custom_forms" class="setting-list-section">')
         self.assertContains(response, '<input type="checkbox" id="custom-form-keyword" checked>')
         self.assertContains(response, '<input type="checkbox" id="custom-form-sort" >')
 

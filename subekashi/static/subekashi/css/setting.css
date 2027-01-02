@@ -22,11 +22,11 @@ h2 {
 
 /* 並べ替えられる一覧（トップ画面の項目 #1421・★タブの項目 #1349） */
 /* 検索画面の★タブの「表示する項目を編集」や、トップ画面の宣伝の「非表示にする」から開いたときに、ヘッダーに隠れないようにする */
-#search_custom_forms, .top-section-option {
+.setting-list-section, .setting-list .top-section-option {
     scroll-margin-top: 80px;
 }
 
-#top_sections h3, #search_custom_forms h3 {
+.setting-list-section h3 {
     margin: 0 0 15px 0;
     font-size: 22px;
     text-align: center;
