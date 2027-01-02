@@ -1127,15 +1127,11 @@ class ContactAPITest(TestCase):
         self.assertEqual(self.client.get(f"/api/contact/{self.answered.id}/").status_code, 200)
         self.assertEqual(self.client.get(f"/api/contact/{self.unanswered.id}/").status_code, 404)
 
-    def test_private_and_empty_answer_contacts_are_not_returned(self):
-        private = Contact.objects.create(
-            detail="非公開の依頼", post_time=date(2026, 10, 3), answer="対応しました", is_private=True,
-        )
+    def test_empty_answer_contact_is_not_returned(self):
         empty = Contact.objects.create(detail="回答欄が空", post_time=date(2026, 10, 4), answer="")
         ids = [contact["id"] for contact in self.client.get("/api/contact/").json()["result"]]
         self.assertEqual(ids, [self.answered.id])
-        for contact in [private, empty]:
-            self.assertEqual(self.client.get(f"/api/contact/{contact.id}/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/contact/{empty.id}/").status_code, 404)
 
     def test_editor_of_contact_is_not_exposed(self):
         # 問い合わせを送った編集者（#1342）を、誰でも読める公開APIから辿れないようにする

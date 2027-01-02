@@ -1,6 +1,8 @@
+from django import forms
 from django.contrib import admin
 from django.urls import reverse
 from django.utils.html import format_html
+from .forms import CONTACT_REQUEST_CATEGORIES
 from .models import *
 
 
@@ -16,13 +18,40 @@ class SongAdmin(admin.ModelAdmin):
 admin.site.register(Song, SongAdmin)
 
 
+# 「依頼」は、種類を保存する前に非公開で受け付けた依頼（0061のマイグレーションで引き継いだもの）
+CONTACT_ADMIN_REQUEST_CATEGORIES = ['依頼', *CONTACT_REQUEST_CATEGORIES]
+
+
+class ContactAdminForm(forms.ModelForm):
+    confirm_publish = forms.BooleanField(required=False, label='回答が公開されることを確認した')
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        # 依頼の詳細には、掲載拒否する名義などが書かれるため、確認なしでは公開しない（#1429）
+        is_request = self.instance.category in CONTACT_ADMIN_REQUEST_CATEGORIES
+        if is_request and cleaned_data.get('answer') and not cleaned_data.get('confirm_publish'):
+            self.add_error('confirm_publish', 'この問い合わせは本人からの依頼です。回答を保存すると、詳細と回答が返信一覧とAPIに公開されます。公開してよければ、チェックを入れて保存してください。')
+
+        return cleaned_data
+
+
 class ContactAdmin(admin.ModelAdmin):
-    list_display = ('id', '__str__', 'post_time', 'is_private', 'editor', 'editor_is_banned')
-    list_filter = ('is_private', 'editor__is_banned')
+    form = ContactAdminForm
+    list_display = ('id', '__str__', 'category', 'post_time', 'editor', 'editor_is_banned')
+    list_filter = ('editor__is_banned',)
     list_select_related = ('editor',)
     # 荒らしの問い合わせから、送信した編集者の変更画面を開いてis_bannedにできるようにする（#1342）
-    fields = ('detail', 'reply_to', 'post_time', 'answer', 'is_private', 'editor_link')
-    readonly_fields = ('editor_link',)
+    fields = ('category', 'detail', 'reply_to', 'post_time', 'answer', 'editor_link')
+    readonly_fields = ('category', 'editor_link')
+
+    def get_fields(self, request, obj=None):
+        fields = super().get_fields(request, obj)
+        if obj is None or obj.category not in CONTACT_ADMIN_REQUEST_CATEGORIES:
+            return fields
+
+        index = fields.index('answer') + 1
+        return (*fields[:index], 'confirm_publish', *fields[index:])
 
     @admin.display(description='BAN', boolean=True, ordering='editor__is_banned')
     def editor_is_banned(self, obj):

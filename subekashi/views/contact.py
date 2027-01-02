@@ -44,13 +44,12 @@ class ContactView(View):
 
         ip = get_ip(request)
         editor = Editor.get_or_create_from_ip(ip)
-        is_private = category in CONTACT_REQUEST_CATEGORIES
-        contact = Contact.create_contact(detail, editor, reply_to, is_private)
+        contact = Contact.create_contact(detail, editor, reply_to, category)
 
-        # Discordは一般公開しているため、連絡先は送らない。非公開の依頼は、詳細に加えて、
+        # Discordは一般公開しているため、連絡先は送らない。本人からの依頼は、詳細に加えて、
         # 送信者を辿れるIPと編集者（公開の編集者ページがある）も送らない（#1400）
         contact_url = f"{ROOT_URL}{reverse('admin:subekashi_contact_change', args=[contact.id])}"
-        if is_private:
+        if category in CONTACT_REQUEST_CATEGORIES:
             lines = ["内容は管理サイトで確認してください", contact_url]
         else:
             lines = [
