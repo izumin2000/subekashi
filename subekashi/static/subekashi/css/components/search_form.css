@@ -34,6 +34,12 @@
     margin-bottom: 20px;
 }
 
+/* ★タブでは、原因となる項目を★タブに表示していない案内を隠す（#1423） */
+/* ★タブを表示中かどうかは、search_form.jsのshowSearchFormが#search-form-customのhidden属性を切り替える前提で判定する */
+#search-forms:has(#search-form-custom:not([hidden])) .custom-unrelated {
+    display: none;
+}
+
 /* ★タブの下の、表示する項目を選ぶ設定画面へのリンク */
 #custom-form-edit {
     display: inline-block;

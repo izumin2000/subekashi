@@ -33,6 +33,8 @@ function initSearchForm(preventScroll = false) {
     document.querySelectorAll('input[name="search-form"]').forEach((radioEle) => {
         radioEle.addEventListener('change', () => {
             showSearchForm(radioEle.value);
+            // 別のタブの設定画面で★タブの項目を変えた場合に、★タブの案内とバッジも合わせる
+            renderFilterStatus();
             // キーボードでラジオボタンを選択している場合は、続けて選択できるようフォーカスを移さない
             if (!radioEle.matches(':focus-visible')) {
                 focusSearchForm();
@@ -306,7 +308,7 @@ function isFilteredForm(formEle) {
     return formEle.value !== "";
 }
 
-// 以下の3つの判定と、フィルタの案内（renderOverrideInfos・songs.jsのrenderSearchInfo）の条件は、
+// 以下の3つの判定と、フィルタの案内（getOverrides・songs.jsのrenderSearchInfo）の条件は、
 // lib/song_filterset.pyのSongFilter.qs・filter_queryset、lib/query_utils.pyのhas_*_filter_or_sort / has_upload_time_sortと揃える
 function hasViewFilterOrSort(query) {
     return "view_lte" in query || ["view", "-view"].includes(query.sort);
@@ -320,13 +322,12 @@ function hasUploadTimeSort(query) {
     return ["upload_time", "-upload_time"].includes(query.sort);
 }
 
-// YouTube関連のフィルタ/並び替えや年表掲載のフィルタによって自動で適用されるフィルタの案内を表示する
-function renderOverrideInfos(query) {
+// YouTube関連のフィルタ/並び替えや年表掲載のフィルタによって自動で適用されるフィルタの案内ごとに、表示する条件を満たすかを返す
+function getOverrides(query) {
     // YouTube関連のフィルタ・並び替え（lib/query_utils.pyのYOUTUBE_FILTERS・YOUTUBE_SORTS）
     const youtubeQueries = JSON.parse(document.getElementById("youtube-queries").textContent);
-    const sort = query.sort;
-    const overrides = {
-        "media": (youtubeQueries.filters.some((key) => key in query) || youtubeQueries.sorts.includes(sort)) && !("mediatypes" in query),
+    return {
+        "media": (youtubeQueries.filters.some((key) => key in query) || youtubeQueries.sorts.includes(query.sort)) && !("mediatypes" in query),
         "view": hasViewFilterOrSort(query) && !("view_gte" in query),
         "like": hasLikeFilterOrSort(query) && !("like_gte" in query),
         "upload-time": hasUploadTimeSort(query),
@@ -334,9 +335,21 @@ function renderOverrideInfos(query) {
         "timeline": "is_on_timeline" in query,
         "subeana": "is_on_timeline" in query,
     };
+}
 
-    for (const [name, isOverridden] of Object.entries(overrides)) {
-        document.getElementById(`${name}-override-info`).hidden = !isOverridden;
+function renderOverrideInfos(query) {
+    // ★タブでは、★タブに表示している項目の値だけで条件を満たす案内のみ表示する（#1423）
+    const customForms = getCustomSearchForms();
+    const customQuery = Object.fromEntries(Object.entries(query).filter(([key]) =>
+        customForms.some((formName) => document.querySelector(`#search-form-${formName} [name="${CSS.escape(key)}"]`))
+    ));
+    const customOverrides = getOverrides(customQuery);
+
+    for (const [name, isOverridden] of Object.entries(getOverrides(query))) {
+        const infoEle = document.getElementById(`${name}-override-info`);
+        infoEle.hidden = !isOverridden;
+        // 他のタブでは表示するため、hiddenではなくクラスを付けてCSSで隠す
+        infoEle.classList.toggle("custom-unrelated", !customOverrides[name]);
     }
 }
 
@@ -348,11 +361,13 @@ function renderFilterStatus() {
     // ★タブのバッジは、★タブに表示するフォームのいずれかでフィルタが有効な場合に表示する
     let isCustomFiltered = false;
     document.querySelectorAll(".search-form:not(#search-form-sort, #search-form-custom)").forEach((searchFormEle) => {
-        const isFiltered = Array.from(searchFormEle.querySelectorAll('input, select')).some(isFilteredForm) ||
-            Array.from(searchFormEle.querySelectorAll('.override-info')).some((infoEle) => !infoEle.hidden);
+        const hasFilteredInput = Array.from(searchFormEle.querySelectorAll('input, select')).some(isFilteredForm);
+        const shownInfoEles = Array.from(searchFormEle.querySelectorAll('.override-info')).filter((infoEle) => !infoEle.hidden);
         const formName = searchFormEle.id.replace("search-form-", "");
-        document.querySelector(`label[for="search-form-radio-${formName}"]`).classList.toggle("filtered", isFiltered);
-        isCustomFiltered = isCustomFiltered || (isFiltered && customForms.includes(formName));
+        document.querySelector(`label[for="search-form-radio-${formName}"]`).classList.toggle("filtered", hasFilteredInput || shownInfoEles.length > 0);
+        // ★タブで隠す案内は、★タブのバッジの判定に含めない
+        const isFilteredInCustom = hasFilteredInput || shownInfoEles.some((infoEle) => !infoEle.classList.contains("custom-unrelated"));
+        isCustomFiltered = isCustomFiltered || (isFilteredInCustom && customForms.includes(formName));
     });
     document.querySelector('label[for="search-form-radio-custom"]').classList.toggle("filtered", isCustomFiltered);
 }
