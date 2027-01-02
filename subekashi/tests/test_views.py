@@ -3371,6 +3371,21 @@ class AiAdminTest(TestCase):
         self.assertEqual(self.ai.score, 5)
         self.assertContains(self.client.get(reverse("subekashi:top")), "管理サイトの歌詞")
 
+    def test_changelist_rejects_score_out_of_range(self):
+        for score in ("6", "-1"):
+            with self.subTest(score=score):
+                response = self.client.post(self.url, {
+                    "form-TOTAL_FORMS": "1",
+                    "form-INITIAL_FORMS": "1",
+                    "form-0-id": str(self.ai.id),
+                    "form-0-score": score,
+                    "_save": "保存",
+                })
+
+                self.assertEqual(response.status_code, 200)
+                self.ai.refresh_from_db()
+                self.assertEqual(self.ai.score, 4)
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class EditorViewTest(TestCase):

@@ -1217,6 +1217,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | --- | --- | --- |
 | 点数で絞り込む | `?score__exact=4` | 4点の歌詞だけを表示する |
 | 掲載する歌詞を選ぶ | 一覧で`score`を5にして保存 | `score`が5になり、トップに表示される |
+| 範囲外の点数 | 一覧で`score`を6・-1にして保存 | 入力エラーになり、`score`は変わらない |
 
 #### 7-7. `SongDeleteView` (`/songs/<id>/delete/`)
 
@@ -2020,6 +2021,10 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | scoreの無いPUT | `{}` | HTTP 400、`score`は変わらない（必須でないと既定値の0が補われる） |
 | 掲載中の歌詞 | `score=5`の`Ai`にPUT・PATCHで`{"score": 1}` | HTTP 400、`score`は5のまま |
 | PATCH | `{"score": 1}` | HTTP 200、`score`が変わる |
+| 同じ点数を送り直す | `score=2`の`Ai`に`{"score": 2}` | HTTP 200 |
+| 項目の無いPATCH | `{}` | HTTP 200、`score`は変わらない |
+| 検証の後に掲載された歌詞 | 検証の後、保存の前に`score`が5になる | `ValidationError`、`score`は5のまま |
+| 検証の後に削除された歌詞 | 検証の後、保存の前に削除される | `ValidationError`、削除した`Ai`は復活しない |
 
 #### 8-5. `SongEditInitView` (`/api/song_edit_init/`)（#1135）
 

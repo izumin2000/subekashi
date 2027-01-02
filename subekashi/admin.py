@@ -123,4 +123,10 @@ class AiAdmin(admin.ModelAdmin):
     search_fields = ('lyrics',)
     ordering = ('-id',)
 
+    # モデルには点数の範囲の指定が無いため、打ち間違いを防ぐためにフォームで0〜5に限る
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == 'score':
+            kwargs.update(min_value=0, max_value=Ai.SCORE_FEATURED)
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
 admin.site.register(Ai, AiAdmin)

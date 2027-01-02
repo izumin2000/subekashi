@@ -17,10 +17,12 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from django.urls import URLResolver, resolve
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework.exceptions import ValidationError
 from rest_framework.views import APIView
 from article.models import Article
 from subekashi import urls as subekashi_urls
 from subekashi.lib.song_search import DEFAULT_SIZE
+from subekashi.serializer import AiSerializer
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from subekashi.models import Ai, Author, AuthorAlias, AuthorLink, Contact, Editor, History, Prush, Song, SongLink, SongTimeline, Stats, Word
@@ -732,6 +734,47 @@ class AiAPIUpdateTest(TestCase):
                 self.assertEqual(response.status_code, 400)
                 ai.refresh_from_db()
                 self.assertEqual(ai.score, 5)
+
+    def test_put_same_score(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+
+        response = self.client.put(f"/api/ai/{ai.id}/", data={"score": 2}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_patch_without_fields_changes_nothing(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+
+        response = self.client.patch(f"/api/ai/{ai.id}/", data={}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 2)
+
+    def test_lyrics_featured_after_validation_is_not_overwritten(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+        serializer = AiSerializer(ai, data={"score": 1})
+        self.assertTrue(serializer.is_valid())
+        # 検証の後、保存の前に管理サイトで掲載された状態にする
+        Ai.objects.filter(pk=ai.pk).update(score=5)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 5)
+
+    def test_lyrics_deleted_after_validation_is_not_restored(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+        serializer = AiSerializer(ai, data={"score": 1})
+        self.assertTrue(serializer.is_valid())
+        # 検証の後、保存の前に管理サイトで削除された状態にする
+        Ai.objects.filter(pk=ai.pk).delete()
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
+        self.assertFalse(Ai.objects.exists())
 
     def test_patch_score(self):
         ai = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")

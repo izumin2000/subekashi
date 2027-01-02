@@ -51,6 +51,8 @@ class SongLinkSerializer(serializers.ModelSerializer):
 
 
 class AiSerializer(serializers.ModelSerializer):
+    FEATURED_ERROR = "掲載中の歌詞の評価は管理サイトでのみ変更できます。"
+
     class Meta:
         model = Ai
         fields = '__all__'
@@ -63,8 +65,17 @@ class AiSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance and self.instance.score == Ai.SCORE_FEATURED:
-            raise serializers.ValidationError("掲載中の歌詞の評価は変更できません。")
+            raise serializers.ValidationError(self.FEATURED_ERROR)
         return attrs
+
+    # 検証の後に管理サイトで掲載・削除された歌詞を上書きしないように、掲載中でない行のscoreだけを更新する
+    def update(self, instance, validated_data):
+        if not validated_data:
+            return instance
+        if not Ai.objects.filter(pk=instance.pk).exclude(score=Ai.SCORE_FEATURED).update(**validated_data):
+            raise serializers.ValidationError(self.FEATURED_ERROR)
+        instance.score = validated_data['score']
+        return instance
 
     
 class AdSerializer(serializers.ModelSerializer):
