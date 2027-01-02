@@ -1634,7 +1634,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 
 #### 7-11. `SongCardsView` (`/api/html/song_cards`)
 
-有効なフィルタの案内（`.search-info`）と区切り線は、曲の検索画面の`songs.js`（`renderSearchInfo`）がフォームの値から`#search-info`に表示する（#1416）。JSの表示は開発サーバーとPlaywrightで確認する。
+有効なフィルタの案内（`.search-info`）と区切り線は、曲の検索画面の`songs.js`（`renderSearchInfo`）がフォームの値から`#search-info`に表示する（#1416）。「〜が有効です」のフィルタ名には✕ボタンを付け、押すとそのフィルタのフォームを指定なしに戻して再検索する（#1418、`removeFilter`。結合テスト39章）。JSの表示と動作は開発サーバーとPlaywrightで確認する。
 
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
