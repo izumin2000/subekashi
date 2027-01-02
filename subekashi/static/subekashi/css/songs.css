@@ -10,6 +10,8 @@
 
 .search-info {
     font-size: 15px;
+    /* URL等の空白の無い長い値で、横にはみ出さないようにする */
+    overflow-wrap: anywhere;
 }
 
 /* 有効なフィルタの名前と、そのフィルタを消す✕ボタン */
@@ -20,7 +22,6 @@
     padding-left: 12px;
     background-color: #333;
     border-radius: 15px;
-    white-space: nowrap;
 }
 
 /* 共通のbuttonのスタイル（大きさ・余白・背景・hover等）を打ち消す */
@@ -30,6 +31,8 @@
     justify-content: center;
     height: 30px;
     width: 30px;
+    /* 値が長くラベルが折り返す場合に、✕を縮めない */
+    flex-shrink: 0;
     margin: 0 0 0 2px;
     padding: 0;
     border-radius: 50%;

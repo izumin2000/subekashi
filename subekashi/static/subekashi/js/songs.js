@@ -15,7 +15,7 @@ const FILTER_LABELS = {
     like_lte: "高評価数/以下",
     upload_time_gte: "投稿日/以降",
     upload_time_lte: "投稿日/以前",
-    is_subeana: "界隈曲の種類",
+    is_subeana: "すべあな界隈曲",
     is_joke: "ネタ曲",
     mediatypes: "メディア",
     categorys: "カテゴリ",
@@ -101,7 +101,7 @@ function renderSearchInfo(query) {
     // 空の値はcleanQueryで除かれている。falseは「以外」の指定のため、値の真偽は見ない
     const activeKeys = Object.keys(FILTER_LABELS).filter((key) => key in query);
     if (activeKeys.length) {
-        addInfo(...activeKeys.map(createFilterEle), "が有効です");
+        addInfo(...activeKeys.map((key) => createFilterEle(key, getFilterValue(key, query))), "が有効です");
     }
     if (hasViewFilterOrSort(query)) {
         addInfo("再生数が1回以上の曲を表示しています");
@@ -123,8 +123,8 @@ function renderSearchInfo(query) {
     document.getElementById("search-info").replaceChildren(...infoEles);
 }
 
-// 有効なフィルタの名前と、そのフィルタを消す✕ボタン
-function createFilterEle(key) {
+// 有効なフィルタの名前と現在の値、そのフィルタを消す✕ボタン
+function createFilterEle(key, value) {
     const label = FILTER_LABELS[key];
 
     const removeEle = document.createElement("button");
@@ -138,7 +138,8 @@ function createFilterEle(key) {
 
     const filterEle = document.createElement("span");
     filterEle.className = "search-filter";
-    filterEle.textContent = label;
+    // 値は入力値を含むため、HTMLとして解釈させない
+    filterEle.textContent = `${label}: ${value}`;
     filterEle.appendChild(removeEle);
     return filterEle;
 }
@@ -164,6 +165,19 @@ function removeFilter(key) {
     }
     // cookieにはchangeが発生した要素の値を保存するため、ラジオボタンは選択した要素で発生させる
     (formEles.find((formEle) => formEle.checked) ?? formEles[0]).dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+// 案内に表示するフィルタの現在の値。チェックボックスとラジオボタンは、フォームに表示している名前にする
+function getFilterValue(key, query) {
+    const checkedEles = Array.from(document.querySelectorAll(getFilterFormQueries(key))).filter((formEle) => formEle.checked);
+    const getText = (ele) => ele.textContent.trim();
+    if (key === "categorys") {
+        return checkedEles.filter((radioEle) => radioEle.value)
+            .map((radioEle) => getText(radioEle.closest(".radio-col").querySelector(".radio-col-label")) + getText(radioEle.labels[0]))
+            .join("・");
+    }
+    // 入力欄と選択欄は、クエリの値をそのまま表示する
+    return checkedEles.length ? checkedEles.map((formEle) => getText(formEle.labels[0])).join("・") : query[key];
 }
 
 // FILTER_LABELSのキーに対応するフォームの要素のセレクタ
