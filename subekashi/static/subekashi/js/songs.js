@@ -90,6 +90,7 @@ function categoryClick(song) {
 // 有効なフィルタの案内と、検索結果との区切り線を表示する
 function renderSearchInfo(query) {
     const messages = [];
+    // 空の値はcleanQueryで除かれている。falseは「以外」の指定のため、値の真偽は見ない
     const activeFilters = Object.keys(FILTER_LABELS).filter((key) => key in query).map((key) => FILTER_LABELS[key]);
     if (activeFilters.length) {
         messages.push(`${activeFilters.join("・")}が有効です`);
@@ -174,8 +175,8 @@ async function search(signal, page) {
         };
 
         let songCardEle = stringToHTML(songCard);
-        // 検索できなかった場合は、フィルタの案内を消してエラーのみ表示する
-        if (songCardEle.className === "error") {
+        // 検索できなかった場合は、フィルタの案内を消してエラーのみ表示する（2ページ目以降は、表示中の結果の案内を残す）
+        if (page == 1 && songCardEle.classList.contains("error")) {
             document.getElementById("search-info").replaceChildren();
         }
         songCardsEle.appendChild(songCardEle);
