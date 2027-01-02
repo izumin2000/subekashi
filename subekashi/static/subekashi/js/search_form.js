@@ -341,7 +341,7 @@ function renderOverrideInfos(query) {
     // ★タブでは、★タブに表示している項目の値だけで条件を満たす案内のみ表示する（#1423）
     const customForms = getCustomSearchForms();
     const customQuery = Object.fromEntries(Object.entries(query).filter(([key]) =>
-        customForms.some((formName) => document.querySelector(`#search-form-${formName} [name="${key}"]`))
+        customForms.some((formName) => document.querySelector(`#search-form-${formName} [name="${CSS.escape(key)}"]`))
     ));
     const customOverrides = getOverrides(customQuery);
 
