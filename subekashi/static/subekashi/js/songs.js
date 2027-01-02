@@ -1,6 +1,34 @@
 // フォームの切り替え等はsearch_form.jsで行う
 var page = 1;
 const COOKIE_FORMS = ["songrange", "jokerange", "sort"];
+// 「〜が有効です」に表示するフィルタの名前（キーはhtml/song_cardsのクエリで、この順に表示する）
+const FILTER_LABELS = {
+    title: "タイトル",
+    author: "作者",
+    lyrics: "歌詞",
+    url: "URL",
+    imitate: "模倣元",
+    view_gte: "再生回数/以上",
+    view_lte: "再生回数/以下",
+    like_gte: "高評価数/以上",
+    like_lte: "高評価数/以下",
+    upload_time_gte: "投稿日/以降",
+    upload_time_lte: "投稿日/以前",
+    is_subeana: "界隈曲の種類",
+    is_joke: "ネタ曲",
+    mediatypes: "メディア",
+    categorys: "カテゴリ",
+    prush: "プレラ",
+    is_on_timeline: "年表掲載",
+    is_lack: "未完成",
+    is_draft: "下書き",
+    is_original: "オリジナル模倣曲",
+    is_inst: "インスト曲",
+    is_deleted: "非公開/削除済み",
+    is_questionable: "界隈曲?",
+    is_special: "スペシャルデザイン",
+    is_collab: "合作",
+};
 
 window.addEventListener('load', async function () {
     initSearchForm();
@@ -59,6 +87,39 @@ function categoryClick(song) {
     renderSearch();
 }
 
+// 有効なフィルタの案内と、検索結果との区切り線を表示する
+function renderSearchInfo(query) {
+    const messages = [];
+    const activeFilters = Object.keys(FILTER_LABELS).filter((key) => key in query).map((key) => FILTER_LABELS[key]);
+    if (activeFilters.length) {
+        messages.push(`${activeFilters.join("・")}が有効です`);
+    }
+    if (hasViewFilterOrSort(query)) {
+        messages.push("再生数が1回以上の曲を表示しています");
+    }
+    if (hasLikeFilterOrSort(query)) {
+        messages.push("高評価数が1以上の曲を表示しています");
+    }
+    if (hasUploadTimeSort(query)) {
+        messages.push("YouTubeの曲を表示しています");
+    }
+    // 年表掲載のフィルタはすべあな界隈曲に絞り込むため
+    if ("is_on_timeline" in query) {
+        messages.push("すべあな界隈曲を表示しています");
+    }
+
+    const infoEles = messages.map((message) => {
+        const infoEle = document.createElement("p");
+        infoEle.className = "search-info";
+        infoEle.textContent = message;
+        return infoEle;
+    });
+    if (infoEles.length) {
+        infoEles.push(document.createElement("hr"));
+    }
+    document.getElementById("search-info").replaceChildren(...infoEles);
+}
+
 var SearchController, songCardsEle;
 function renderSearch() {
     if (SearchController) {
@@ -66,6 +127,7 @@ function renderSearch() {
     }
 
     renderFilterStatus();
+    renderSearchInfo(formToQuery());
 
     page = 1;
     songCardsEle = document.getElementById("song-cards");
@@ -112,6 +174,10 @@ async function search(signal, page) {
         };
 
         let songCardEle = stringToHTML(songCard);
+        // 検索できなかった場合は、フィルタの案内を消してエラーのみ表示する
+        if (songCardEle.className === "error") {
+            document.getElementById("search-info").replaceChildren();
+        }
         songCardsEle.appendChild(songCardEle);
         await sleep(0.05);
     }

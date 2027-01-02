@@ -1005,6 +1005,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 入力欄の一覧（#585） | GETリクエスト | フォームの文字・数値・日付の入力欄（`input type="text"`・`number`・`date`）の`name`が`TEXT_FORMS`と一致する（入力欄の初期値は`request.GET`ではなく`get_search_form_context`の`form_values`から入れるため） |
 | 入力欄のURLクエリ（#585） | `TEXT_FORMS`の全ての入力欄に`<name>"<b>` | context["form_values"]にURLクエリの値が入り、各入力欄の`value`にエスケープされて（`&quot;&lt;b&gt;`）入る |
 | 検索フォームのJSの読み込み順（#585） | GETリクエスト | トップ画面と共通の`search_form.js`が`songs.js`より先に読み込まれる |
+| フィルタの案内の表示先（#1416） | GETリクエスト | `songs.js`が有効なフィルタの案内を表示する`#search-info`が、`#song-cards`より前にある |
 
 #### 7-3. `SongView` (`/songs/<id>/`)
 
@@ -1623,26 +1624,19 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 
 #### 7-11. `SongCardsView` (`/api/html/song_cards`)
 
+有効なフィルタの案内（`.search-info`）と区切り線は、曲の検索画面の`songs.js`（`renderSearchInfo`）がフォームの値から`#search-info`に表示する（#1416）。JSの表示は開発サーバーとPlaywrightで確認する。
+
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
-| `sort=upload_time` | GETリクエスト | HTTP 200、「YouTubeの曲を表示しています」が含まれる |
-| `sort=-upload_time` | GETリクエスト | HTTP 200、「YouTubeの曲を表示しています」が含まれる |
-| ソート指定なし | GETリクエスト | 投稿日用のsearch-infoが含まれない |
-| `sort=title` | GETリクエスト | 投稿日用のsearch-infoが含まれない |
+| 有効なフィルタの案内・区切り線は返さない（#1416） | `title`・`sort=upload_time`・`is_on_timeline=True`を指定 | 先頭は件数の`.search-count`で、`search-info`・`<hr>`が含まれない |
 | `is_questionable=True` の曲 | GETリクエスト | カードHTMLに `song-card-lyrics` が含まれない |
 | `is_questionable=False` の曲 | GETリクエスト | カードHTMLに `song-card-lyrics` が含まれる |
 | エラーメッセージのエスケープ（#1126） | `sort=<img src=x onerror=alert(1)>` | `class='error'` の要素内で入力値がHTMLエスケープされ、`<img` が含まれない |
-| `is_questionable=True` / `False` | GETリクエスト | 「界隈曲?が有効です」が含まれる |
-| `is_special=True` / `False`（#939） | GETリクエスト | 「スペシャルデザインが有効です」が含まれる |
 | `is_special=True` の絞り込み（#939） | `is_special=True` の曲と通常の曲が存在 | スペシャルデザインの曲のカードのみが返される |
-| `is_collab=True` / `False`（#943） | GETリクエスト | 「合作が有効です」が含まれる |
 | `is_collab=True` の絞り込み（#943） | 作者2人の曲と通常の曲が存在 | 合作の曲のカードのみが返される |
-| `is_on_timeline=True` / `False`（#1336） | GETリクエスト | 「年表掲載が有効です」「すべあな界隈曲を表示しています」が含まれる |
-| `is_on_timeline` の指定なし（#1336） | `is_subeana=True` | 「すべあな界隈曲を表示しています」が含まれない |
 | `is_on_timeline=True` の絞り込み（#1336） | 年表に載っている曲（`SongTimeline`あり）と通常の曲が存在 | 年表に載っている曲のカードのみが返される |
-| `imitate` の指定（#1241） | `imitate=<曲ID>` | 「模倣元が有効です」が含まれる |
-| `categorys` の絞り込み（#423） | カテゴリが曲・アレンジ・音MADの曲が存在、`categorys=arrange,otomad` | 「カテゴリが有効です」「3件中2件ヒットしました」が含まれ、アレンジ・音MADの曲のカードのみが返される |
-| `categorys` の「以外」（#423） | カテゴリが曲・アレンジの曲が存在、`categorys=~song` | 「カテゴリが有効です」「2件中1件ヒットしました」が含まれ、アレンジの曲のカードのみが返される |
+| `categorys` の絞り込み（#423） | カテゴリが曲・アレンジ・音MADの曲が存在、`categorys=arrange,otomad` | 「3件中2件ヒットしました」が含まれ、アレンジ・音MADの曲のカードのみが返される |
+| `categorys` の「以外」（#423） | カテゴリが曲・アレンジの曲が存在、`categorys=~song` | 「2件中1件ヒットしました」が含まれ、アレンジの曲のカードのみが返される |
 | 曲カードのクエリ数（#1401） | 作者とURLのある曲を1件追加した場合と、さらに2件追加した場合 | 曲が増えてもクエリ数が変わらない（作者とリンクをまとめて取得する） |
 
 #### 7-11-0. `top_songs` (`/api/html/top_songs`)（#1345）

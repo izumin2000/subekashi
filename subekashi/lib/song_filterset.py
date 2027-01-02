@@ -270,7 +270,7 @@ class SongFilter(django_filters.FilterSet):
 
     def filter_queryset(self, queryset):
         # 年表はすべあな界隈の年表のため、年表の指定がある場合はis_subeanaの指定に関わらずTrueにする（#1336）
-        # 検索フォーム(search_form.js)と検索結果(song_cards)で案内しているため、条件を変更した場合はそちらも合わせて変更する
+        # 曲の検索画面(search_form.js・songs.js)で案内しているため、条件を変更した場合はそちらも合わせて変更する
         if self.form.cleaned_data.get('is_on_timeline') is not None:
             self.form.cleaned_data['is_subeana'] = True
         return super().filter_queryset(queryset)
