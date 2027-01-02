@@ -2188,8 +2188,36 @@ class PlaylistCommandTest(TestCase):
 
         self.run_command()
 
-        self.assertEqual(self.added_videos(), ["aaaaaaaaaaa", "bbbbbbbbbbb"])
-        self.assertEqual(self.added_playlists(), ["playlist2019", "playlist2020"])
+        # aは曲の投稿日時、投稿日時が未登録のbは動画の投稿日時で並べる
+        self.assertEqual(self.added_videos(), ["bbbbbbbbbbb", "aaaaaaaaaaa"])
+        self.assertEqual(self.added_playlists(), ["playlist2020", "playlist2019"])
+
+    def test_reuploaded_song_is_ordered_by_the_added_video(self):
+        # 曲の投稿日時は最も新しい動画（2020年）だが、追加するのは最初に登録した2019年1月の動画
+        self.create_song("oldoldoldol", "newnewnewne", upload_time=timezone_aware(2020, 3, 1))
+        self.create_song("bbbbbbbbbbb", upload_time=timezone_aware(2019, 6, 1))
+        self.mock_api.side_effect = batch_api(YOUTUBE_INFO, overrides={
+            "oldoldoldol": {**YOUTUBE_INFO, "upload_time": timezone_aware(2019, 1, 1)},
+            "newnewnewne": {**YOUTUBE_INFO, "upload_time": timezone_aware(2020, 3, 1)},
+        })
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["oldoldoldol", "bbbbbbbbbbb"])
+        # 並べる前に確認するのは、投稿日時が確定しない曲の動画だけ
+        self.assertEqual(self.mock_api.call_args_list[0], call(["oldoldoldol", "newnewnewne"]))
+
+    def test_order_uses_the_first_registered_video_even_if_not_oldest(self):
+        self.create_song("newnewnewne", "oldoldoldol", upload_time=timezone_aware(2020, 3, 1))
+        self.create_song("bbbbbbbbbbb", upload_time=timezone_aware(2019, 6, 1))
+        self.mock_api.side_effect = batch_api(YOUTUBE_INFO, overrides={
+            "newnewnewne": {**YOUTUBE_INFO, "upload_time": timezone_aware(2020, 3, 1)},
+            "oldoldoldol": {**YOUTUBE_INFO, "upload_time": timezone_aware(2019, 1, 1)},
+        })
+
+        self.run_command()
+
+        self.assertEqual(self.added_videos(), ["bbbbbbbbbbb", "newnewnewne"])
 
     def test_song_of_unknown_year_is_skipped(self):
         song = self.create_song("aaaaaaaaaaa", upload_time=None)
