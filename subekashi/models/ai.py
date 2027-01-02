@@ -6,6 +6,8 @@ class Ai(models.Model):
     # 単語入れ替え（janome）で作成されたAiレコードのgenetype。
     # レガシーのGPTインポート（"model"）は廃止済みのため、現在使われるのはこれのみ
     GENETYPE_JANOME = "janome"
+    # トップ・/ai/に掲載する点数。公開APIでは付けられず、管理サイトで付ける（#1412）
+    SCORE_FEATURED = 5
 
     lyrics = models.CharField(default = "", max_length = 100)
     score = models.IntegerField(default = 0)
@@ -20,7 +22,7 @@ class Ai(models.Model):
         # この警告自体は無害で、実害はマイグレーションで別途対応済み）。
         # MySQL上では、subekashi/migrations/0001_squashed_0058_apikey.py
         # で生成列（Generated Column）＋通常のユニークインデックスによる代替実装を
-        # 追加しており、AiWordSwapView/manage.py aiのTOCTOU対策もSQLite・
+        # 追加しており、manage.py aiのTOCTOU対策もSQLite・
         # PostgreSQL・MySQLいずれでも機能する。詳細は
         # subekashi/models/author.pyの同種コメントも参照
         constraints = [
@@ -41,11 +43,11 @@ class Ai(models.Model):
 
     @classmethod
     def get_top_scored(cls):
-        return cls.objects.filter(genetype=cls.GENETYPE_JANOME, score=5)
+        return cls.objects.filter(genetype=cls.GENETYPE_JANOME, score=cls.SCORE_FEATURED)
 
     @classmethod
     def get_high_scored_janome(cls):
-        return cls.objects.filter(genetype=cls.GENETYPE_JANOME, score=5).order_by('?')[:300]
+        return cls.objects.filter(genetype=cls.GENETYPE_JANOME, score=cls.SCORE_FEATURED).order_by('?')[:300]
 
     @classmethod
     def get_unscored_janome(cls):

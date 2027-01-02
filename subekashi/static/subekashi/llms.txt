@@ -160,9 +160,8 @@
 
 次のAPIは、サイトの画面が使うためのもの。更新を受け付けるものもあるので、AIから呼ばない。
 
-- `/api/ai/` `/api/ai/<id>/`: 作成歌詞の評価（`score`）を更新する。`PATCH` を受け付ける
+- `/api/ai/` `/api/ai/<id>/`: 作成歌詞の評価（`score`、1〜4）を更新する。`PATCH` を受け付ける
 - `/api/ad/` `/api/ad/<id>/`: 広告の表示数・クリック数を更新する。`PATCH` を受け付ける
-- `/api/ai/swap/`（`POST`）: 作成歌詞の単語の入れ替え
 - `/api/setting/save/`（`POST`）: 設定の保存
 - `/api/editor/is_open`（`PUT`）: 編集者が編集履歴を公開するかの設定の変更
 - `/api/news/`（`POST`）: トップに表示するニュースの登録。管理者用で、APIキーが必要

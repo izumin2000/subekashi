@@ -95,7 +95,7 @@ class Command(BaseCommand):
                 break
 
         # existing_lyricsは実行開始時点のスナップショットのため、実行中に
-        # 別プロセス（AiWordSwapViewや並行実行のmanage.py ai）が同じlyricsを
+        # 別プロセス（並行実行のmanage.py aiや管理サイト）が同じlyricsを
         # 先に作成する可能性がある。ignore_conflicts=Trueが無いと、
         # unique_janome_lyrics制約違反でbulk_create全体が失敗し、他の
         # 正当な新規レコードもまとめて失われるため、manage.py wordと同様に指定する

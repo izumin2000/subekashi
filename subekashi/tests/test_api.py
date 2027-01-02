@@ -630,168 +630,21 @@ class WordCandidatesViewTest(TestCase):
         self.assertEqual(len(response.json()["candidates"]), 10)
 
 
-@patch("subekashi.views.api.ai.AiWordSwapView.throttle_classes", [])
-class AiWordSwapViewTest(TestCase):
-    """AiWordSwapView POST /api/ai/swap/ のテスト"""
+class AiWordSwapRemovedTest(TestCase):
+    """単語の入れ替えを保存するAPI（POST /api/ai/swap/）を提供しないことのテスト（#1412）"""
 
-    def setUp(self):
-        self.client = APIClient()
-        # 「私は走る」 -> 私(名詞,index0) は(助詞,index1) 走る(動詞,基本形,index2)
-        self.base = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")
+    def test_post_does_not_create_lyrics(self):
+        base = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")
         Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate="駆ける")
 
-    def test_valid_swap_creates_new_ai_record(self):
-        response = self.client.post(
+        response = APIClient().post(
             "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
+            data={"base_id": base.id, "token_index": 2, "candidate": "駆ける"},
             format="json",
         )
 
-        self.assertEqual(response.status_code, 201)
-        new_id = response.json()["id"]
-        new_ai = Ai.objects.get(pk=new_id)
-        self.assertEqual(new_ai.lyrics, "私は駆ける")
-        self.assertEqual(new_ai.score, 0)
-        self.assertEqual(new_ai.genetype, "janome")
-
-    def test_response_includes_retokenized_tokens(self):
-        # janomeは文脈依存の統計的トークナイザのため、入れ替え後の歌詞を
-        # クライアント側が古いtoken_indexのまま使い回すとズレる可能性がある。
-        # レスポンスに再トークナイズ済みのtokensを含め、クライアントが
-        # その行の表示を丸ごと作り直せるようにしている
-        # 「駆ける」自身もWord候補を持たせ、再トークナイズ結果が
-        # 使い回しではなく実際に新しい歌詞を解析した結果であることを確認する
-        Word.objects.create(word="駆ける", hinshi="動詞", katsuyou="基本形", candidate="走る")
-
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-
-        tokens = response.json()["tokens"]
-        surfaces = [t["surface"] for t in tokens]
-        self.assertEqual(surfaces, ["私", "は", "駆ける"])
-        by_surface = {t["surface"]: t for t in tokens}
-        self.assertTrue(by_surface["駆ける"]["is_replaceable"])
-        self.assertEqual(by_surface["駆ける"]["katsuyou"], "基本形")
-        self.assertEqual(by_surface["駆ける"]["index"], 2)
-        self.assertFalse(by_surface["私"]["is_replaceable"])
-
-    def test_original_ai_record_is_unchanged(self):
-        self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-
-        self.base.refresh_from_db()
-        self.assertEqual(self.base.lyrics, "私は走る")
-
-    def test_nonexistent_base_id_returns_404(self):
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": 999999, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 404)
-
-    def test_base_with_legacy_model_genetype_returns_404(self):
-        # 単語入れ替えはgenetype="janome"のAiレコードからのみ許可する。
-        # UI上は最高評価の歌詞（/ai/）やレガシーgenetype="model"のレコードには
-        # 入れ替えボタンを出していないが、base_idが分かればAPIを直叩きされる
-        # 可能性があるため、サーバー側でもgenetypeを検証する
-        legacy_base = Ai.objects.create(lyrics="全て走る所為です", score=5, genetype="model")
-
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": legacy_base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 404)
-
-    def test_out_of_range_token_index_returns_400(self):
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 99, "candidate": "駆ける"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_non_replaceable_token_returns_400(self):
-        # index1 は助詞「は」で置き換え対象外
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 1, "candidate": "が"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_candidate_not_in_word_table_returns_400(self):
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "でっちあげ候補"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_candidate_with_different_katsuyou_returns_400(self):
-        # hinshiは一致するが活用形（katsuyou）が違う候補は、文法が破綻するため拒否する
-        Word.objects.create(word="読ん", hinshi="動詞", katsuyou="連用タ接続", candidate="話し")
-
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "話し"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_candidate_not_created_when_invalid(self):
-        count_before = Ai.objects.count()
-        self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "でっちあげ候補"},
-            format="json",
-        )
-        self.assertEqual(Ai.objects.count(), count_before)
-
-    def test_duplicate_swap_does_not_create_new_record(self):
-        # 同じ入れ替え結果が既に存在する場合は、重複作成せず既存レコードを返す
-        first = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-        count_after_first = Ai.objects.count()
-
-        second = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-
-        self.assertEqual(Ai.objects.count(), count_after_first)
-        self.assertEqual(first.json()["id"], second.json()["id"])
-        # 新規作成時は201、既存レコードの再利用時は200を返す（REST的な正確性のため）
-        self.assertEqual(first.status_code, 201)
-        self.assertEqual(second.status_code, 200)
-
-    def test_existing_record_with_different_genetype_is_not_reused(self):
-        # lyricsが同じでもgenetypeが違う既存レコード（例: model起源のたまたま
-        # 同じ文字列）を誤って返さず、janome genetypeの新規レコードを作成する
-        Ai.objects.create(lyrics="私は駆ける", score=5, genetype="model")
-
-        response = self.client.post(
-            "/api/ai/swap/",
-            data={"base_id": self.base.id, "token_index": 2, "candidate": "駆ける"},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 201)
-        new_ai = Ai.objects.get(pk=response.json()["id"])
-        self.assertEqual(new_ai.genetype, "janome")
-        self.assertEqual(new_ai.score, 0)
-        self.assertEqual(Ai.objects.filter(lyrics="私は駆ける").count(), 2)
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(list(Ai.objects.values_list("lyrics", flat=True)), ["私は走る"])
 
 
 @patch("subekashi.views.api.ai.AiAPI.throttle_classes", [])
@@ -804,12 +657,12 @@ class AiAPIUpdateTest(TestCase):
     def test_put_score_updates_only_score(self):
         ai = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")
 
-        response = self.client.put(f"/api/ai/{ai.id}/", data={"score": 5}, format="json")
+        response = self.client.put(f"/api/ai/{ai.id}/", data={"score": 4}, format="json")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["lyrics"], "私は走る")
         ai.refresh_from_db()
-        self.assertEqual(ai.score, 5)
+        self.assertEqual(ai.score, 4)
         self.assertEqual(ai.lyrics, "私は走る")
         self.assertEqual(ai.genetype, "janome")
 
@@ -838,12 +691,56 @@ class AiAPIUpdateTest(TestCase):
     def test_put_other_field_returns_400(self):
         ai = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")
 
-        response = self.client.put(f"/api/ai/{ai.id}/", data={"score": 5, "lyrics": "書き換え"}, format="json")
+        response = self.client.put(f"/api/ai/{ai.id}/", data={"score": 3, "lyrics": "書き換え"}, format="json")
 
         self.assertEqual(response.status_code, 400)
         ai.refresh_from_db()
         self.assertEqual(ai.lyrics, "私は走る")
         self.assertEqual(ai.score, 0)
+
+    def test_score_out_of_public_range_returns_400(self):
+        # 5点はトップへの掲載を意味するため管理サイトでしか付けられない（#1412）。
+        # 0点にすると未評価として/ai/result/に表示されるため、これも受け付けない
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+
+        for method in (self.client.put, self.client.patch):
+            for score in (5, 6, 0, -1):
+                with self.subTest(method=method.__name__, score=score):
+                    response = method(f"/api/ai/{ai.id}/", data={"score": score}, format="json")
+
+                    self.assertEqual(response.status_code, 400)
+                    ai.refresh_from_db()
+                    self.assertEqual(ai.score, 2)
+
+    def test_put_without_score_returns_400(self):
+        # scoreが必須でないと、DRF 3.18.2以降は既定値の0が補われて未評価に戻る
+        ai = Ai.objects.create(lyrics="私は走る", score=2, genetype="janome")
+
+        response = self.client.put(f"/api/ai/{ai.id}/", data={}, format="json")
+
+        self.assertEqual(response.status_code, 400)
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 2)
+
+    def test_featured_lyrics_score_cannot_be_changed(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=5, genetype="janome")
+
+        for method in (self.client.put, self.client.patch):
+            with self.subTest(method=method.__name__):
+                response = method(f"/api/ai/{ai.id}/", data={"score": 1}, format="json")
+
+                self.assertEqual(response.status_code, 400)
+                ai.refresh_from_db()
+                self.assertEqual(ai.score, 5)
+
+    def test_patch_score(self):
+        ai = Ai.objects.create(lyrics="私は走る", score=0, genetype="janome")
+
+        response = self.client.patch(f"/api/ai/{ai.id}/", data={"score": 1}, format="json")
+
+        self.assertEqual(response.status_code, 200)
+        ai.refresh_from_db()
+        self.assertEqual(ai.score, 1)
 
 
 @override_settings(STORAGES=STATIC_STORAGE)

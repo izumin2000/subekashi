@@ -1,10 +1,8 @@
-<p class="lyric" data-ai-id="{{ item.id }}">{% spaceless %}
+<p class="lyric">{% spaceless %}
     {% for token in item.tokens %}
         {% if token.is_replaceable %}
             <span class="word-token-wrap">
                 <span class="word-token" role="button" tabindex="0"
-                      data-ai-id="{{ item.id }}"
-                      data-token-index="{{ token.index }}"
                       data-word="{{ token.surface }}"
                       data-hinshi="{{ token.hinshi }}"
                       data-katsuyou="{{ token.katsuyou }}">{{ token.surface }}</span>

@@ -113,3 +113,14 @@ class SongTimelineAdmin(admin.ModelAdmin):
     raw_id_fields = ('song',)
 
 admin.site.register(SongTimeline, SongTimelineAdmin)
+
+
+class AiAdmin(admin.ModelAdmin):
+    list_display = ('id', 'lyrics', 'score', 'genetype')
+    # トップと/ai/に掲載する歌詞は、一覧でscoreを5にして選ぶ（#1412）
+    list_editable = ('score',)
+    list_filter = ('genetype', 'score')
+    search_fields = ('lyrics',)
+    ordering = ('-id',)
+
+admin.site.register(Ai, AiAdmin)

@@ -1026,45 +1026,6 @@ class WordModelTest(TestCase):
 
         self.assertGreater(len(results), 1)
 
-    def test_is_valid_candidate_true_for_existing_combination(self):
-        Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate="駆ける")
-
-        self.assertTrue(Word.is_valid_candidate("走る", "動詞", "基本形", "駆ける"))
-
-    def test_is_valid_candidate_false_for_unknown_candidate(self):
-        Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate="駆ける")
-
-        self.assertFalse(Word.is_valid_candidate("走る", "動詞", "基本形", "でっちあげ"))
-
-    def test_is_valid_candidate_false_for_wrong_hinshi(self):
-        Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate="駆ける")
-
-        self.assertFalse(Word.is_valid_candidate("走る", "名詞", "基本形", "駆ける"))
-
-    def test_is_valid_candidate_false_for_wrong_katsuyou(self):
-        # hinshiは一致していても、katsuyouが違う候補は無効
-        Word.objects.create(word="読ん", hinshi="動詞", katsuyou="連用タ接続", candidate="話し")
-
-        self.assertFalse(Word.is_valid_candidate("読む", "動詞", "基本形", "話し"))
-
-    def test_is_valid_candidate_true_for_other_word_with_same_hinshi_and_katsuyou(self):
-        # 元のwordが違っても、hinshi・katsuyouが一致すれば有効な候補として扱う
-        Word.objects.create(word="歩く", hinshi="動詞", katsuyou="基本形", candidate="駆ける")
-
-        self.assertTrue(Word.is_valid_candidate("走る", "動詞", "基本形", "駆ける"))
-
-    def test_is_valid_candidate_true_beyond_display_limit(self):
-        # get_candidates()の表示上限(10件)を超えた候補でも、実在すれば有効と判定する
-        for i in range(10):
-            Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate=f"候補{i}")
-        Word.objects.create(word="走る", hinshi="動詞", katsuyou="基本形", candidate="11番目")
-
-        self.assertTrue(Word.is_valid_candidate("走る", "動詞", "基本形", "11番目"))
-
-    def test_is_valid_candidate_false_for_self_reference(self):
-        # word == candidate（自己参照）は、DB上に存在するか否かに関わらず無効
-        self.assertFalse(Word.is_valid_candidate("走る", "動詞", "基本形", "走る"))
-
     def test_word_equal_candidate_raises_integrity_error(self):
         with self.assertRaises(IntegrityError):
             Word.objects.create(word="走る", hinshi="動詞", candidate="走る")

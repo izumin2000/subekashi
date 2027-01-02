@@ -57,6 +57,14 @@ class AiSerializer(serializers.ModelSerializer):
         # AiAPIで変更できるのはscoreのみ。lyrics・genetypeは条件付きの一意制約に含まれるため、
         # 書き込み可能だとDRF（3.18.2以降）がモデルの既定値（空文字）を補い、scoreだけのPUTで上書きされる
         read_only_fields = ['lyrics', 'genetype']
+        # 掲載する点数は管理サイトでしか付けられない（#1412）。
+        # requiredにしないと、scoreの無いPUTで既定値の0が補われ、未評価に戻せてしまう
+        extra_kwargs = {'score': {'required': True, 'min_value': 1, 'max_value': Ai.SCORE_FEATURED - 1}}
+
+    def validate(self, attrs):
+        if self.instance and self.instance.score == Ai.SCORE_FEATURED:
+            raise serializers.ValidationError("掲載中の歌詞の評価は変更できません。")
+        return attrs
 
     
 class AdSerializer(serializers.ModelSerializer):
@@ -129,12 +137,6 @@ class ArticleSerializer(serializers.ModelSerializer):
 class IsOpenSerializer(serializers.Serializer):
     ip = serializers.CharField()
     is_open = serializers.BooleanField(required=False)
-
-
-class AiWordSwapSerializer(serializers.Serializer):
-    base_id = serializers.IntegerField()
-    token_index = serializers.IntegerField(min_value=0)
-    candidate = serializers.CharField(max_length=100)
 
 
 class NewsSerializer(serializers.Serializer):

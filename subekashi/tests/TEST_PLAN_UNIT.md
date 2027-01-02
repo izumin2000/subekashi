@@ -1209,6 +1209,15 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 回答を空のまま保存しても公開しない（#1400） | `answer=""`でPOST | HTTP 302。`answer`は空文字になるが、`get_answered()`に含まれない |
 | 非公開の問い合わせは回答しても公開しない（#1400） | `is_private=True`の問い合わせの変更画面を開いて回答 | `is_private`にチェックが入っていて、保存後も`get_answered()`に含まれない |
 
+#### 7-6-2. 管理サイトの作成歌詞（`AiAdmin`）（#1412）
+
+公開APIでは5点を付けられないため、トップと`/ai/`に掲載する歌詞は管理サイトの一覧で`score`を5にして選ぶ（テストクラス: `AiAdminTest`）
+
+| テストケース | 条件 | 期待結果 |
+| --- | --- | --- |
+| 点数で絞り込む | `?score__exact=4` | 4点の歌詞だけを表示する |
+| 掲載する歌詞を選ぶ | 一覧で`score`を5にして保存 | `score`が5になり、トップに表示される |
+
 #### 7-7. `SongDeleteView` (`/songs/<id>/delete/`)
 
 削除申請ではなく、送信するとすぐに曲を論理削除する（#1239）
@@ -1854,7 +1863,7 @@ sitemap.xmlは本番で`const`コマンド（`sitemap`コマンドと`collectsta
 | --- | --- | --- |
 | llms.txtを直接返す | GETリクエスト | HTTP 200、`Content-Type`が`text/plain; charset=utf-8`で、`# 全て歌詞の所為です。`で始まり、「公開API（読み取り専用）」「使わないAPI」の節がある |
 | routerのAPIを正しい節に載せる | `defaultRouter`に登録された`ReadOnlyModelViewSet`・それ以外（`ai`・`ad`は更新を受け付ける） | 読み取り専用のものは「公開API」にだけ、それ以外は「使わないAPI」にだけ`` `/api/<prefix>/` ``が載る |
-| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/ai/swap/`・`api/news/`・`api/html/song_cards`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
+| router以外の/api/のURLを「使わないAPI」に載せる | `urlpatterns`のうち`api/`で始まるURL（`api/setting/save/`・`api/news/`・`api/html/song_cards`など） | いずれも「使わないAPI」に載り、「公開API」には載らない |
 | 返す項目をすべて載せる | 公開APIそれぞれのシリアライザの項目 | そのAPIの説明に、全ての項目名が載る |
 | 絞り込みのパラメータをすべて載せる | 公開APIの`filterset_fields`・`filterset_class`のパラメータ（`song`・`author`・`editor`・`word`・`hinshi`・`katsuyou`・`songrange`・`tag`） | そのAPIの説明の「絞り込み」の行に載る（`tag`のようにレスポンスの項目と同じ名前でも、項目の一覧だけでは通らない） |
 | 曲の検索のパラメータをすべて載せる | `SongFilter.base_filters`の全てと`page`・`size` | 曲のAPIの説明に載る |
@@ -1983,35 +1992,34 @@ faviconの画像は`icon_large.png`（800×800）から生成する。`site.webm
 | 活用形が異なる場合 | hinshiは一致するがkatsuyouが異なる候補のみ存在 | HTTP 200、空配列 |
 | 候補が10件超える場合 | 候補15件登録済み | 最大10件に絞られる |
 
-#### 8-4. `AiWordSwapView` (`/api/ai/swap/`)（#1053）
+#### 8-4. 単語の入れ替えを保存するAPI（`POST /api/ai/swap/`）の削除（#1412）
+
+**テストクラス**: `AiWordSwapRemovedTest`（`tests/test_api.py`）
+
+入れ替えた歌詞を誰でも保存でき、不適切な歌詞を他の利用者に表示できたため削除した。単語の入れ替えは`word_swap.js`が画面の表示だけを書き換える。
 
 | テストケース | 入力 | 期待結果 |
 | --- | --- | --- |
-| 正常な入れ替え | 実在するbase_id・token_index・候補 | HTTP 201、新規`Ai`レコード（`score=0`, `genetype="janome"`）が作成される |
-| 元レコードへの影響 | 正常な入れ替え後 | 元の`Ai`レコードの`lyrics`は変更されない |
-| 存在しないbase_id | 未登録のID | HTTP 404 |
-| レガシーgenetype="model"のbaseは対象外 | `genetype="model"`のAiレコードをbase_idに指定 | HTTP 404（単語入れ替えはgenetype="janome"のAiレコードからのみ許可） |
-| 範囲外のtoken_index | 歌詞のトークン数を超える値 | HTTP 400 |
-| 置き換え対象外の品詞 | 助詞など`REPLACEABLE_HINSHIS`外のトークン | HTTP 400 |
-| Wordに存在しない候補 | 実在しない候補語 | HTTP 400、`Ai`レコードは作成されない |
-| 活用形が異なる候補 | hinshiは一致するがkatsuyouが異なる候補 | HTTP 400（文法破綻を防ぐため。katsuyouはクライアント入力を信用せず、base_idの歌詞をサーバー側で再トークナイズして取得） |
-| 同じ入れ替え結果の重複防止 | 同一の`base_id`・`token_index`・`candidate`で2回POST | 2回目は新規`Ai`レコードを作成せず、既存レコードのidを返す |
-| 重複判定はgenetypeも考慮 | `lyrics`は同じだが`genetype="model"`の既存`Ai`が存在 | 既存レコードを誤って再利用せず、`genetype="janome"`の新規レコードを作成する |
-| レスポンスステータスの正確性 | 同一の`base_id`・`token_index`・`candidate`で2回POST | 1回目はHTTP 201（新規作成）、2回目はHTTP 200（既存レコードの再利用） |
-| レスポンスに再トークナイズ済みのtokensを含める | 正常な入れ替え後 | 入れ替え後の歌詞を実際に再トークナイズした`surface`・`hinshi`・`katsuyou`・`index`・`is_replaceable`を含む。janomeは文脈依存のトークナイザのため、クライアント側が古い`token_index`を使い回すと同じ行での連続入れ替え時にズレる可能性があり、それを防ぐためクライアント側でその行のDOMを丸ごと作り直せるようにする |
+| 歌詞を保存できない | 実在する`base_id`・`token_index`・候補をPOST | HTTP 405、`Ai`レコードは増えず、元の歌詞も変わらない |
 
-#### 8-4-1. `AiAPI` (`PUT /api/ai/<id>/`)（#1256）
+#### 8-4-1. `AiAPI` (`PUT /api/ai/<id>/`)（#1256、#1412）
 
 **テストクラス**: `AiAPIUpdateTest`（`tests/test_api.py`）
 
 `ai_result.js`は評価した点数を`{"score": n}`だけのPUTで送る。`lyrics`・`genetype`は条件付きの一意制約（`unique_janome_lyrics`）に含まれるため、`AiSerializer`で書き込み可能にしているとDRF 3.18.2以降はモデルの既定値（空文字）が補われ、PUTで上書きされる。`AiSerializer`では読み取り専用にしている。
 
+5点はトップと`/ai/`への掲載を意味するため、公開APIで付けられる点数は1〜4のみで、掲載中（5点）の歌詞の点数は変更できない（#1412）。掲載する歌詞は管理サイトで選ぶ。`ai_result.js`は「最高」と、単語を入れ替えた行の評価を送らない。
+
 | テストケース | 入力 | 期待結果 |
 | --- | --- | --- |
-| scoreだけのPUT | `genetype="janome"`の`Ai`に`{"score": 5}` | HTTP 200、`score`のみ変わり、`lyrics`・`genetype`は変わらない。レスポンスにも`lyrics`が含まれる |
+| scoreだけのPUT | `genetype="janome"`の`Ai`に`{"score": 4}` | HTTP 200、`score`のみ変わり、`lyrics`・`genetype`は変わらない。レスポンスにも`lyrics`が含まれる |
 | 同じ歌詞のレガシーレコードがある | 同じ`lyrics`の`genetype="model"`がある状態で、`genetype="janome"`の`Ai`に`{"score": 3}` | HTTP 200、`score`が変わる（一意制約の対象は`genetype="janome"`のみ） |
 | 重複したレガシーレコード | 同じ`lyrics`の`genetype="model"`が2件ある状態で、片方に`{"score": 4}` | HTTP 200、`score`が変わる |
-| score以外のフィールドを含む | `{"score": 5, "lyrics": "書き換え"}` | HTTP 400、`lyrics`・`score`とも変わらない |
+| score以外のフィールドを含む | `{"score": 3, "lyrics": "書き換え"}` | HTTP 400、`lyrics`・`score`とも変わらない |
+| 公開APIで付けられない点数 | PUT・PATCHで`score`に5・6・0・-1 | HTTP 400、`score`は変わらない（0点は未評価として`/ai/result/`に表示されるため受け付けない） |
+| scoreの無いPUT | `{}` | HTTP 400、`score`は変わらない（必須でないと既定値の0が補われる） |
+| 掲載中の歌詞 | `score=5`の`Ai`にPUT・PATCHで`{"score": 1}` | HTTP 400、`score`は5のまま |
+| PATCH | `{"score": 1}` | HTTP 200、`score`が変わる |
 
 #### 8-5. `SongEditInitView` (`/api/song_edit_init/`)（#1135）
 
@@ -2244,7 +2252,7 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | JSONのPOST | `Content-Type: application/json`でフォームのURLにPOST | HTTP 403、`{"detail": BANNED_ERROR}` |
 | JSからの`Referer`なしのPOST | `Sec-Fetch-Mode: same-origin`で、`Referer`なしでPOST | HTTP 403のJSON（500のページではない） |
 | ブラウザのフォーム送信 | `Sec-Fetch-Mode: navigate`・`Accept: text/html,…`で、`Referer`付きと`Referer`なしのそれぞれでPOST | `Referer`付きは303で`?toast=banned`に戻し、`Referer`なしは500のページ |
-| APIのPOST・PUT・PATCH・DELETE | 単語の入れ替え、作成歌詞の評価（PUT・PATCH）、宣伝のクリック、設定の保存、公開の設定、ニュースの登録、曲の削除・作成（API）、お問い合わせ（API） | HTTP 403、`{"detail": BANNED_ERROR}`。Cookieを設定せず、DBが変わらず、Discordに送信されない |
+| APIのPOST・PUT・PATCH・DELETE | 作成歌詞の評価（PUT・PATCH）、宣伝のクリック、設定の保存、公開の設定、ニュースの登録、曲の削除・作成（API）、お問い合わせ（API） | HTTP 403、`{"detail": BANNED_ERROR}`。Cookieを設定せず、DBが変わらず、Discordに送信されない |
 | 閲覧はできる | トップ・曲のページ・曲の登録・曲の編集・別名一覧・お問い合わせ・宣伝をGET・HEAD | いずれもHTTP 200 |
 | APIのGET・OPTIONS | `/api/song/<id>/`をGET、`/api/song/`をOPTIONS | いずれもHTTP 200 |
 | 検索のPOST | `/songs/`にPOST | HTTP 200（検索条件のCookieを保存して検索結果を返すだけで、DBに保存しないため止めない） |
@@ -2568,13 +2576,6 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | `get_candidates(word, hinshi, katsuyou, limit=10)` | 候補が11件以上登録済み | 最大10件に絞られる |
 | `get_candidates(word, hinshi, katsuyou)`（ランダム性） | 候補が20件登録済みで20回呼び出す | 毎回同じ組み合わせにはならない（DB側の`ORDER BY RANDOM()`は使わず、hinshi・katsuyouで絞り込んだ結果をPython側の`random.shuffle()`でランダム化） |
 | `get_candidates(word, hinshi, katsuyou)`（候補プールの上限） | distinct候補が`CANDIDATE_POOL_SIZE`（200件）を超えて登録済み | 全件をメモリに読み込まず、事前に打ち切ってから絞り込む（大きなhinshi・katsuyouの組み合わせでの性能懸念に対応） |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)` | 実在する組み合わせ | `True` を返す |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)` | 存在しない候補 | `False` を返す |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)` | 品詞が一致しない | `False` を返す |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)` | 品詞は一致するが活用形が異なる | `False` を返す（文法破綻を防ぐため） |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)`（品詞・活用形ベース） | `word`は異なるが`hinshi`・`katsuyou`が一致する候補 | `True` を返す |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)` | `get_candidates()`の表示上限（10件）を超える候補 | 実在すれば `True` を返す（表示件数の制限を受けない） |
-| `is_valid_candidate(word, hinshi, katsuyou, candidate)`（自己参照） | `word == candidate` | DB上の実在有無に関わらず `False` を返す |
 
 #### 11-8. `Ai` モデル（#593）
 
