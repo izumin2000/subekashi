@@ -67,7 +67,7 @@
 {% block js %}
 <script nonce="{{ csp_nonce }}">
     function closeHowToArticle(){
-        setCookie("is_pinned_article", "False")
+        setCookie("is_pinned_article_v2", "False")
         showToast("ok", "ピン留めを外しました。");
         document.getElementById("close-button").remove();
     }

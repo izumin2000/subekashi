@@ -2702,12 +2702,13 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | HTML記事の画像は囲まない（#1167） | `is_md=False`で本文に`<img>`タグを含む | `<img>`はそのまま出力され、`span.article-image`で囲まれない |
 | 画像の拡大表示（#1303） | `is_md=True`で本文に`![画像](...)`を含む | 拡大表示用の`<dialog id="image-viewer">`（`#image-viewer-img`・`#image-viewer-close`を含む）と、`article/js/default_article.js`の`<script defer>`が出力される。クリック（タップ）で開く動作はJSのため、Playwrightで確認する |
 
-#### 12-3. `is_pinned_article` Cookie による並び替え (`ArticlesView`)
+#### 12-3. `is_pinned_article_v2` Cookie による並び替え (`ArticlesView`)
 
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
 | Cookie未指定（デフォルトTrue） | `article_id="howToArticle"` の記事が存在 | 一覧の先頭が `howToArticle` になる |
-| Cookie `is_pinned_article=False` | 同上 | `-post_time` 順のみで並び、`howToArticle` は先頭固定されない |
+| Cookie `is_pinned_article_v2=False` | 同上 | `-post_time` 順のみで並び、`howToArticle` は先頭固定されない |
+| 以前のCookie `is_pinned_article=False` のみ | 同上 | ピンを外した人にも再び表示するため、一覧の先頭が `howToArticle` になる |
 
 #### 12-4. `Article.get_top_news_articles()`
 
