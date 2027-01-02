@@ -3396,19 +3396,6 @@ class ContactAdminTest(TestCase):
         self.assertEqual(self.contact.answer, "")
         self.assertNotIn(self.contact, Contact.get_answered())
 
-    def test_private_contact_stays_private_after_answering(self):
-        self.contact.is_private = True
-        self.contact.save()
-        url = reverse("admin:subekashi_contact_change", args=[self.contact.id])
-        soup = BeautifulSoup(self.client.get(url).content, "html.parser")
-        self.assertTrue(soup.select_one("input#id_is_private").has_attr("checked"))
-        self.client.post(
-            url, {"detail": self.contact.detail, "post_time": "2026-10-01", "answer": "対応しました", "is_private": "on"},
-        )
-        self.contact.refresh_from_db()
-        self.assertEqual(self.contact.answer, "対応しました")
-        self.assertNotIn(self.contact, Contact.get_answered())
-
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class AiAdminTest(TestCase):
@@ -6780,7 +6767,7 @@ class ContactViewTest(TestCase):
         self.assertEqual(soup.select_one("select#category option[selected]")["value"], "名義の掲載拒否")
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
-    def test_post_request_category_is_saved_as_private(self, mock_send_discord):
+    def test_post_request_category_saves_reply_to(self, mock_send_discord):
         for category in ["曲の限定公開化依頼", "名義の掲載拒否"]:
             with self.subTest(category=category):
                 response = self.client.post(
@@ -6790,7 +6777,6 @@ class ContactViewTest(TestCase):
                 self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
                 contact = Contact.objects.get(detail=f"{category}の詳細")
                 self.assertEqual(contact.reply_to, "@sample_account")
-                self.assertTrue(contact.is_private)
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
     def test_discord_message_of_request_category_has_only_category_and_admin_url(self, mock_send_discord):
@@ -6815,7 +6801,6 @@ class ContactViewTest(TestCase):
             {"category": "質問", "detail": "質問の詳細", "reply_to": "@secret_account"},
         )
         contact = Contact.objects.get()
-        self.assertFalse(contact.is_private)
         self.assertEqual(contact.reply_to, "@secret_account")
         text = mock_send_discord.call_args.args[1]
         self.assertIn("詳細：質問の詳細", text)
@@ -6823,8 +6808,8 @@ class ContactViewTest(TestCase):
         self.assertNotIn("secret_account", text)
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
-    def test_post_article_category_is_saved_as_public(self, mock_send_discord):
-        # 記事投稿は連絡先が必須だが、依頼の種類と違い非公開にはしない（#1354）
+    def test_post_article_category_notifies_detail(self, mock_send_discord):
+        # 記事投稿は連絡先が必須だが、依頼の種類と違い詳細をDiscordに通知する（#1354）
         response = self.client.post(
             reverse("subekashi:contact"),
             {"category": "記事投稿", "detail": "記事の本文", "reply_to": "@secret_account"},
@@ -6832,7 +6817,6 @@ class ContactViewTest(TestCase):
         self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
         contact = Contact.objects.get()
         self.assertEqual(contact.reply_to, "@secret_account")
-        self.assertFalse(contact.is_private)
         text = mock_send_discord.call_args.args[1]
         self.assertIn("種類：記事投稿", text)
         self.assertIn("詳細：記事の本文", text)
@@ -6881,12 +6865,6 @@ class ContactViewTest(TestCase):
         response = self.client.get(reverse("subekashi:contact"))
         self.assertContains(response, "回答済み")
         self.assertNotContains(response, "secret_account")
-
-    def test_private_contact_is_not_shown_even_if_answered(self):
-        Contact.objects.create(detail="非公開の依頼", post_time=date(2026, 12, 1), answer="対応しました", is_private=True)
-        response = self.client.get(reverse("subekashi:contact"))
-        self.assertNotContains(response, "非公開の依頼")
-        self.assertNotContains(response, "対応しました")
 
     def test_contact_with_empty_answer_is_not_shown(self):
         Contact.objects.create(detail="回答欄が空の問い合わせ", post_time=date(2026, 12, 1), answer="")

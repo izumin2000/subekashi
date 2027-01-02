@@ -358,19 +358,19 @@ POSTの応答をページ本体にすると、再読み込みで同じPOSTが再
 | 操作 | `send_discord`が`False`を返す状態で`POST /contact/` `{category="不具合の報告", detail="Discord送信失敗の重複確認"}`。リダイレクト先（`/contact/?toast=error`）を`GET` |
 | 検証 | HTTP 302で`/contact/?toast=error`へリダイレクトする。`Contact.objects.filter(detail="Discord送信失敗の重複確認").count() == 1` |
 
-#### 4-7. 限定公開化・掲載拒否の依頼は非公開で受け付ける（#1400）
+#### 4-7. 限定公開化・掲載拒否の依頼はDiscordに内容を通知しない（#1400、#1429）
 
-Discordは一般公開しているため、連絡先と依頼の内容は管理者だけが見られるようにする。`send_discord`はモックする。
+Discordは一般公開しているため、連絡先と依頼の内容は通知しない。依頼は連絡先でやり取りして対応し、レコードを削除する（回答を書くと公開されるため、回答は書かない）。`send_discord`はモックする。
 
 | 項目 | 内容 |
 | --- | --- |
 | 操作1 | `POST /contact/` `{category="曲の限定公開化依頼", detail="限定公開にしてください", reply_to="@sample_account"}` |
-| 検証1 | HTTP 302で`/contact/?toast=ok`へ。`Contact.reply_to == "@sample_account"`、`is_private=True`で、Discordの通知は種類と管理サイトのURLだけ |
+| 検証1 | HTTP 302で`/contact/?toast=ok`へ。`Contact.reply_to == "@sample_account"`で、Discordの通知は種類と管理サイトのURLだけ |
 | 操作2 | `POST /contact/` `{category="名義の掲載拒否", detail="掲載しないでください"}`（連絡先なし） |
 | 検証2 | HTTP 200、`context["result"]`が「連絡先を入力してください。」。`Contact`は作られない |
 | 操作3 | 管理者が操作1の問い合わせの変更画面を開く |
-| 検証3 | 詳細と連絡先が表示され、`is_private`にチェックが入っている |
-| 操作4 | 回答した状態で`GET /contact/`・`GET /api/contact/` |
+| 検証3 | 詳細と連絡先が表示される |
+| 操作4 | 回答せずに`GET /contact/`・`GET /api/contact/` |
 | 検証4 | どちらにも依頼の内容と連絡先は含まれない |
 
 ---
@@ -1394,7 +1394,7 @@ MIDIキーボードは`navigator.requestMIDIAccess`をモックし（`onmidimess
 
 **テストファイル**: `tests/test_middleware.py`（`ContactBanFlowTest`）、`tests/test_views.py`（`ContactViewTest`・`ContactAdminTest`。単体テスト計画書7-6・7-6-1）
 
-お問い合わせだけを送る荒らしには、曲の編集で作られる`Editor`が無く、管理サイトで`is_banned`にできなかった。お問い合わせの送信時にIPの`Editor`を作って`Contact.editor`に紐づけ、管理サイトのお問い合わせ（非公開の依頼以外はDiscordの通知からも）から`Editor`の変更画面を開いてBANする。BANしたあとの送信は`BannedEditorMiddleware`（27）が止める。`send_discord`の`requests.post`はモックする。
+お問い合わせだけを送る荒らしには、曲の編集で作られる`Editor`が無く、管理サイトで`is_banned`にできなかった。お問い合わせの送信時にIPの`Editor`を作って`Contact.editor`に紐づけ、管理サイトのお問い合わせ（限定公開化・掲載拒否の依頼以外はDiscordの通知からも）から`Editor`の変更画面を開いてBANする。BANしたあとの送信は`BannedEditorMiddleware`（27）が止める。`send_discord`の`requests.post`はモックする。
 
 #### 33-1. お問い合わせの送信から、BANして次の送信が止まるまで
 

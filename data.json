@@ -3055,8 +3055,7 @@
       "detail": "サンプルの問い合わせです。回答はまだありません。",
       "post_time": "2026-09-20",
       "answer": null,
-      "reply_to": "@sample_account",
-      "is_private": true
+      "reply_to": "@sample_account"
     }
   },
   {

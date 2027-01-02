@@ -12,8 +12,6 @@ class Contact(models.Model):
     editor = models.ForeignKey(Editor, null = True, blank = True, on_delete = models.SET_NULL, related_name = "contacts")
     # 送信者の連絡先（#1400）。回答済みの問い合わせは公開されるが、連絡先はサイトにもAPIにも出さない
     reply_to = models.CharField(blank = True, default = "", max_length = 200)
-    # Trueの問い合わせは、回答しても公開しない（#1400）。掲載拒否する名義などが詳細に書かれるため
-    is_private = models.BooleanField(default = False)
 
     def __str__(self):
         return self.detail[:30]
@@ -21,14 +19,13 @@ class Contact(models.Model):
     @classmethod
     def get_answered(cls):
         # 管理サイトで回答欄を空のまま保存すると、answerはNoneではなく空文字になる
-        return cls.objects.filter(answer__isnull=False, is_private=False).exclude(answer="").order_by("-id")
+        return cls.objects.filter(answer__isnull=False).exclude(answer="").order_by("-id")
 
     @classmethod
-    def create_contact(cls, detail, editor=None, reply_to="", is_private=False):
+    def create_contact(cls, detail, editor=None, reply_to=""):
         return Contact.objects.create(
             detail=detail,
             post_time=timezone.localdate(),
             editor=editor,
             reply_to=reply_to,
-            is_private=is_private,
         )
