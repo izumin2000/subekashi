@@ -1177,6 +1177,11 @@ class SongsViewTest(TestCase):
         content = self.client.get(reverse("subekashi:songs")).content.decode()
         self.assertLess(content.index("subekashi/js/search_form.js"), content.index("subekashi/js/songs.js"))
 
+    def test_search_info_is_placed_before_song_cards(self):
+        """有効なフィルタの案内をsongs.jsで表示する要素を、検索結果の前に置くこと（#1416）"""
+        content = self.client.get(reverse("subekashi:songs")).content.decode()
+        self.assertLess(content.index('<div id="search-info"></div>'), content.index('<div id="song-cards"></div>'))
+
 
 class SpecialDesign5472AssetTest(TestCase):
     """曲5472のスペシャルデザイン（MIDIキーボードで遊ぶロールピアノ、#1258）の静的ファイルのテスト"""
@@ -6977,48 +6982,24 @@ class SongCardsViewTest(TestCase):
         self.assertEqual("".join(response.json()).count('<a class="song-card'), 4)
         self.assertEqual(len(ctx_few_songs.captured_queries), len(ctx_many_songs.captured_queries))
 
-    def test_sort_upload_time_shows_search_info(self):
-        """sort=upload_time のとき「YouTubeの曲を表示しています」が含まれること"""
+    def test_response_does_not_include_search_info(self):
+        """有効なフィルタの案内と区切り線は曲の検索画面のJSで表示するため、返さないこと（#1416）"""
         response = self.client.get(
-            reverse("subekashi:song_cards"), {"sort": "upload_time"}
+            reverse("subekashi:song_cards"), {"title": "カード", "sort": "upload_time", "is_on_timeline": "True"}
         )
         self.assertEqual(response.status_code, 200)
-        content = "".join(response.json())
-        self.assertIn("YouTubeの曲を表示しています", content)
-
-    def test_sort_minus_upload_time_shows_search_info(self):
-        """sort=-upload_time のとき「YouTubeの曲を表示しています」が含まれること"""
-        response = self.client.get(
-            reverse("subekashi:song_cards"), {"sort": "-upload_time"}
-        )
-        self.assertEqual(response.status_code, 200)
-        content = "".join(response.json())
-        self.assertIn("YouTubeの曲を表示しています", content)
-
-    def test_no_sort_does_not_show_upload_time_search_info(self):
-        """sort指定なしのとき投稿日用のsearch-infoが含まれないこと"""
-        response = self.client.get(reverse("subekashi:song_cards"))
-        self.assertEqual(response.status_code, 200)
-        content = "".join(response.json())
-        self.assertNotIn("YouTubeの曲を表示しています", content)
-
-    def test_other_sort_does_not_show_upload_time_search_info(self):
-        """sort=title のとき投稿日用のsearch-infoが含まれないこと"""
-        response = self.client.get(
-            reverse("subekashi:song_cards"), {"sort": "title"}
-        )
-        self.assertEqual(response.status_code, 200)
-        content = "".join(response.json())
-        self.assertNotIn("YouTubeの曲を表示しています", content)
+        content = response.json()
+        self.assertEqual(content[0], "<p class='search-count'>1件中0件ヒットしました</p>")
+        self.assertNotIn("search-info", "".join(content))
+        self.assertNotIn("<hr", "".join(content))
 
     def test_categorys_filter(self):
-        """#423: categorysで指定したカテゴリの曲のみを表示し、カテゴリのフィルタが有効であることを表示すること"""
+        """#423: categorysで指定したカテゴリの曲のみを表示すること"""
         Song.objects.create(title="アレンジのカード", category="arrange")
         Song.objects.create(title="音MADのカード", category="otomad")
         response = self.client.get(reverse("subekashi:song_cards"), {"categorys": "arrange,otomad"})
         self.assertEqual(response.status_code, 200)
         content = "".join(response.json())
-        self.assertIn("カテゴリが有効です", content)
         self.assertIn("3件中2件ヒットしました", content)
         self.assertIn("アレンジのカード", content)
         self.assertIn("音MADのカード", content)
@@ -7029,7 +7010,6 @@ class SongCardsViewTest(TestCase):
         Song.objects.create(title="アレンジのカード", category="arrange")
         response = self.client.get(reverse("subekashi:song_cards"), {"categorys": "~song"})
         content = "".join(response.json())
-        self.assertIn("カテゴリが有効です", content)
         self.assertIn("2件中1件ヒットしました", content)
         self.assertIn("アレンジのカード", content)
         self.assertNotIn("カードテスト曲", content)
@@ -7064,28 +7044,6 @@ class SongCardsViewTest(TestCase):
         self.assertNotIn("<img", content)
         self.assertIn("&lt;img src=x onerror=alert(1)&gt;", content)
 
-    def test_is_questionable_shows_active_filter(self):
-        """is_questionable を指定したとき「界隈曲?が有効です」が含まれること"""
-        for value in ["True", "False"]:
-            with self.subTest(value=value):
-                response = self.client.get(
-                    reverse("subekashi:song_cards"), {"is_questionable": value}
-                )
-                self.assertEqual(response.status_code, 200)
-                content = "".join(response.json())
-                self.assertIn("界隈曲?が有効です", content)
-
-    def test_is_special_shows_active_filter(self):
-        """is_special を指定したとき「スペシャルデザインが有効です」が含まれること"""
-        for value in ["True", "False"]:
-            with self.subTest(value=value):
-                response = self.client.get(
-                    reverse("subekashi:song_cards"), {"is_special": value}
-                )
-                self.assertEqual(response.status_code, 200)
-                content = "".join(response.json())
-                self.assertIn("スペシャルデザインが有効です", content)
-
     def test_is_special_filters_song_cards(self):
         """is_special=True のときスペシャルデザインの曲のカードのみが返されること"""
         Song.objects.create(title="スペシャルデザインカードテスト", is_special=True)
@@ -7096,17 +7054,6 @@ class SongCardsViewTest(TestCase):
         content = "".join(response.json())
         self.assertIn("スペシャルデザインカードテスト", content)
         self.assertNotIn("カードテスト曲", content)
-
-    def test_is_collab_shows_active_filter(self):
-        """is_collab を指定したとき「合作が有効です」が含まれること"""
-        for value in ["True", "False"]:
-            with self.subTest(value=value):
-                response = self.client.get(
-                    reverse("subekashi:song_cards"), {"is_collab": value}
-                )
-                self.assertEqual(response.status_code, 200)
-                content = "".join(response.json())
-                self.assertIn("合作が有効です", content)
 
     def test_is_collab_filters_song_cards(self):
         """is_collab=True のとき合作の曲（作者が2人以上の曲）のカードのみが返されること"""
@@ -7120,24 +7067,6 @@ class SongCardsViewTest(TestCase):
         self.assertIn("合作カードテスト", content)
         self.assertNotIn("カードテスト曲", content)
 
-    def test_is_on_timeline_shows_active_filter_and_subeana_info(self):
-        """is_on_timeline を指定したとき「年表掲載が有効です」と、すべあな界隈曲に絞り込むことが表示されること（#1336）"""
-        for value in ["True", "False"]:
-            with self.subTest(value=value):
-                response = self.client.get(
-                    reverse("subekashi:song_cards"), {"is_on_timeline": value}
-                )
-                self.assertEqual(response.status_code, 200)
-                content = "".join(response.json())
-                self.assertIn("年表掲載が有効です", content)
-                self.assertIn("すべあな界隈曲を表示しています", content)
-
-    def test_no_is_on_timeline_does_not_show_subeana_info(self):
-        """is_on_timeline を指定しないとき、すべあな界隈曲に絞り込むことは表示されないこと（#1336）"""
-        response = self.client.get(reverse("subekashi:song_cards"), {"is_subeana": "True"})
-        content = "".join(response.json())
-        self.assertNotIn("すべあな界隈曲を表示しています", content)
-
     def test_is_on_timeline_filters_song_cards(self):
         """is_on_timeline=True のとき年表に載っている曲のカードのみが返されること（#1336）"""
         song = Song.objects.create(title="年表掲載カードテスト")
@@ -7149,16 +7078,6 @@ class SongCardsViewTest(TestCase):
         content = "".join(response.json())
         self.assertIn("年表掲載カードテスト", content)
         self.assertNotIn("カードテスト曲", content)
-
-    def test_imitate_shows_active_filter(self):
-        """imitate を指定したとき「模倣元が有効です」が含まれること（#1241）"""
-        original = Song.objects.create(title="模倣元カードテスト")
-        response = self.client.get(
-            reverse("subekashi:song_cards"), {"imitate": original.id}
-        )
-        self.assertEqual(response.status_code, 200)
-        content = "".join(response.json())
-        self.assertIn("模倣元が有効です", content)
 
 
 @override_settings(STORAGES=STATIC_STORAGE, RATELIMIT_ENABLE=False)
