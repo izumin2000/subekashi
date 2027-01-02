@@ -236,10 +236,6 @@
     margin: 10px 0;
 }
 
-h1:nth-child(2) {
-    margin-top: 30px;
-}
-
 /* 曲のカードを取得するまで、表示後と同じ高さを確保して、下の内容がずれないようにする */
 /* カードは高さ80pxで、20pxの間隔をあけて並ぶ（song_card.css） */
 .top-songs.is-loading {

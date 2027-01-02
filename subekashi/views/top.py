@@ -8,7 +8,7 @@ from subekashi.models import Song, Ai, Ad
 from subekashi.lib.query_filters import filter_by_lack
 from subekashi.constants.constants import RECOMEND_ARTICLES, LONG_TERM_COOKIE_AGE
 from subekashi.views.songs import get_search_form_context
-from subekashi.views.setting import ALLOWED_SETTING_VALUES
+from subekashi.views.setting import ALLOWED_SETTING_VALUES, get_top_sections
 from article.models import Article
 import random
 
@@ -47,6 +47,11 @@ class TopView(View):
             "metatitle": "トップ",
             "RECOMEND_ARTICLES": recomend_articles
         }
+
+        # ニュースからの項目は、設定画面で並べた順に表示する（#1421）
+        context["top_section_templates"] = [
+            f"subekashi/components/top/{name}.html" for name in get_top_sections(request.COOKIES)
+        ]
 
         # 初心者向け案内の表示設定（「表示しない」ボタンで閉じるとtop.jsでoffにする、#1236）
         is_shown_guide = request.COOKIES.get("is_shown_guide", "on") != "off"

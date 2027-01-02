@@ -3,15 +3,19 @@ from django.http import JsonResponse
 from django.views import View
 from subekashi.lib.ip import get_ip
 from subekashi.models import Editor
-from subekashi.constants.constants import LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, FONT_CHOICES, FONT_DEFAULT, SEARCH_FORMS
+from subekashi.constants.constants import LONG_TERM_COOKIE_AGE, FORM_BUTTON_CHOICES, FORM_BUTTON_DEFAULT, FONT_CHOICES, FONT_DEFAULT, SEARCH_FORMS, TOP_SECTIONS
 from subekashi.views.songs import CUSTOM_FORMS_COOKIE, get_custom_forms, parse_custom_forms
 import json
+
+# トップ画面の項目の並び順を保存するcookie（#1421）
+TOP_SECTIONS_COOKIE = 'top_sections'
 
 # 設定可能なcookieキーのホワイトリスト
 ALLOWED_SETTING_KEYS = {
     'songrange', 'jokerange', 'is_shown_guide', 'news_type', 'is_shown_search',
     'is_shown_new', 'is_shown_upcoming', 'is_shown_ad', 'is_shown_ai', 'is_shown_lack',
-    'is_saved_select', 'form_button', 'brlyrics', 'pc_menu_position', 'font', CUSTOM_FORMS_COOKIE
+    'is_saved_select', 'form_button', 'brlyrics', 'pc_menu_position', 'font', CUSTOM_FORMS_COOKIE,
+    TOP_SECTIONS_COOKIE
 }
 
 # 各設定の許可される値
@@ -34,10 +38,24 @@ ALLOWED_SETTING_VALUES = {
 }
 
 
+# トップ画面に表示する順の項目を、cookieの値（カンマ区切り）から返す
+# 存在しない項目と重複は除き、指定されていない項目は後ろに初期の順で並べる
+def parse_top_sections(value):
+    names = [name for name in value.split(",") if name in TOP_SECTIONS]
+    return list(dict.fromkeys([*names, *TOP_SECTIONS]))
+
+
+def get_top_sections(cookies):
+    return parse_top_sections(cookies.get(TOP_SECTIONS_COOKIE, ""))
+
+
 def is_allowed_setting_value(key, value):
     # ★タブの項目は複数の値をカンマ区切りで保存するため、値の一覧ではなく形式で検証する（#1349）
     if key == CUSTOM_FORMS_COOKIE:
         return isinstance(value, str) and value == ",".join(parse_custom_forms(value))
+    # トップ画面の項目の並び順は、全ての項目を1つずつ含む形式のみ保存する
+    if key == TOP_SECTIONS_COOKIE:
+        return isinstance(value, str) and value == ",".join(parse_top_sections(value))
     return value in ALLOWED_SETTING_VALUES.get(key, set())
 
 
@@ -93,72 +111,47 @@ class SettingView(View):
                         {'value': 'off', 'text': '非表示', 'selected': is_shown_guide == 'off'},
                     ]
                 },
-                {
-                    'label': 'ニュースの表示',
-                    'id': 'news_type',
-                    'options': [
-                        {'value': 'single', 'text': '1つずつ表示', 'selected': news_type == 'single'},
-                        {'value': 'all', 'text': '一度に全て表示', 'selected': news_type == 'all'},
-                        {'value': 'off', 'text': '非表示', 'selected': news_type == 'off'},
-                    ]
-                },
-                {
-                    'label': '検索の表示',
-                    'id': 'is_shown_search',
-                    # キーワードのみは、以前の「表示」の設定を引き継ぐためonとする
-                    'options': [
-                        {'value': 'all', 'text': '全て表示', 'selected': is_shown_search == 'all'},
-                        {'value': 'on', 'text': 'キーワードのみ', 'selected': is_shown_search == 'on'},
-                        {'value': 'off', 'text': '非表示', 'selected': is_shown_search == 'off'},
-                    ]
-                },
-                {
-                    'label': '新着の表示',
-                    'id': 'is_shown_new',
-                    'options': [
-                        {'value': '15', 'text': '15曲表示', 'selected': is_shown_new == '15'},
-                        {'value': '10', 'text': '10曲表示', 'selected': is_shown_new == '10'},
-                        {'value': '5', 'text': '5曲表示', 'selected': is_shown_new == '5'},
-                        {'value': '0', 'text': '非表示', 'selected': is_shown_new == '0'},
-                    ]
-                },
-                {
-                    'label': '投稿予定の表示',
-                    'id': 'is_shown_upcoming',
-                    'options': [
-                        {'value': '15', 'text': '15曲表示', 'selected': is_shown_upcoming == '15'},
-                        {'value': '10', 'text': '10曲表示', 'selected': is_shown_upcoming == '10'},
-                        {'value': '5', 'text': '5曲表示', 'selected': is_shown_upcoming == '5'},
-                        {'value': '0', 'text': '非表示', 'selected': is_shown_upcoming == '0'},
-                    ]
-                },
-                {
-                    'label': '宣伝の表示',
-                    'id': 'is_shown_ad',
-                    'options': [
-                        {'value': 'on', 'text': '表示', 'selected': is_shown_ad == 'on'},
-                        {'value': 'off', 'text': '非表示', 'selected': is_shown_ad == 'off'},
-                    ]
-                },
-                {
-                    'label': '作成された歌詞の表示',
-                    'id': 'is_shown_ai',
-                    'options': [
-                        {'value': 'on', 'text': '表示', 'selected': is_shown_ai == 'on'},
-                        {'value': 'off', 'text': '非表示', 'selected': is_shown_ai == 'off'},
-                    ]
-                },
-                {
-                    'label': '未完成の表示',
-                    'id': 'is_shown_lack',
-                    'options': [
-                        {'value': '15', 'text': '15曲表示', 'selected': is_shown_lack == '15'},
-                        {'value': '10', 'text': '10曲表示', 'selected': is_shown_lack == '10'},
-                        {'value': '5', 'text': '5曲表示', 'selected': is_shown_lack == '5'},
-                        {'value': '0', 'text': '非表示', 'selected': is_shown_lack == '0'},
-                    ]
-                },
             ],
+            # 並べ替える項目の設定。ボタンを押すごとにこの順で切り替え、先頭はcookieが不正な値の場合にも選択する（#1421）
+            # キーワードのみは、以前の「表示」の設定を引き継ぐためonとする
+            'top_sections': {
+                'news_type': [
+                    {'value': 'single', 'text': '1つずつ表示', 'selected': news_type == 'single'},
+                    {'value': 'all', 'text': '一度に全て表示', 'selected': news_type == 'all'},
+                    {'value': 'off', 'text': '非表示', 'selected': news_type == 'off'},
+                ],
+                'is_shown_search': [
+                    {'value': 'on', 'text': 'キーワードのみ', 'selected': is_shown_search == 'on'},
+                    {'value': 'all', 'text': '全て表示', 'selected': is_shown_search == 'all'},
+                    {'value': 'off', 'text': '非表示', 'selected': is_shown_search == 'off'},
+                ],
+                'is_shown_new': [
+                    {'value': '5', 'text': '5曲表示', 'selected': is_shown_new == '5'},
+                    {'value': '10', 'text': '10曲表示', 'selected': is_shown_new == '10'},
+                    {'value': '15', 'text': '15曲表示', 'selected': is_shown_new == '15'},
+                    {'value': '0', 'text': '非表示', 'selected': is_shown_new == '0'},
+                ],
+                'is_shown_upcoming': [
+                    {'value': '5', 'text': '5曲表示', 'selected': is_shown_upcoming == '5'},
+                    {'value': '10', 'text': '10曲表示', 'selected': is_shown_upcoming == '10'},
+                    {'value': '15', 'text': '15曲表示', 'selected': is_shown_upcoming == '15'},
+                    {'value': '0', 'text': '非表示', 'selected': is_shown_upcoming == '0'},
+                ],
+                'is_shown_ad': [
+                    {'value': 'on', 'text': '表示', 'selected': is_shown_ad == 'on'},
+                    {'value': 'off', 'text': '非表示', 'selected': is_shown_ad == 'off'},
+                ],
+                'is_shown_ai': [
+                    {'value': 'on', 'text': '表示', 'selected': is_shown_ai == 'on'},
+                    {'value': 'off', 'text': '非表示', 'selected': is_shown_ai == 'off'},
+                ],
+                'is_shown_lack': [
+                    {'value': '5', 'text': '5曲表示', 'selected': is_shown_lack == '5'},
+                    {'value': '10', 'text': '10曲表示', 'selected': is_shown_lack == '10'},
+                    {'value': '15', 'text': '15曲表示', 'selected': is_shown_lack == '15'},
+                    {'value': '0', 'text': '非表示', 'selected': is_shown_lack == '0'},
+                ],
+            },
             'search': [
                 {
                     'label': '検索の選択肢の保存',
@@ -226,11 +219,22 @@ class SettingView(View):
             key=lambda form: custom_forms.index(form["value"]) if form["checked"] else len(custom_forms),
         )
 
+        # 並べ替える項目は、トップ画面に表示する順に並べる（#1421）
+        top_section_items = []
+        for name in get_top_sections(request.COOKIES):
+            section = TOP_SECTIONS[name]
+            options = settings_data["top_sections"][section["setting"]]
+            # cookieが不正な値の場合も、ボタンに表示する選択肢が無くならないようにする
+            if not any(option["selected"] for option in options):
+                options[0]["selected"] = True
+            top_section_items.append({**section, "name": name, "options": options})
+
         context = {
             "metatitle": "設定",
             "editor": editor,
             "settings": settings_data,
             "custom_form_items": custom_form_items,
+            "top_section_items": top_section_items,
         }
         return render(request, "subekashi/setting.html", context)
 

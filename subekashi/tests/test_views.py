@@ -554,6 +554,55 @@ class TopViewTest(TestCase):
 
         self.assertEqual(directly_referenced, [])
 
+    def _get_section_headings(self, response):
+        """並べ替える項目の見出しを、表示される順に返す"""
+        section = BeautifulSoup(response.content, "html.parser").find(id="mainarticle").find("section")
+        headings = [h1.get_text(strip=True) for h1 in section.find_all("h1")]
+        return headings[:headings.index("おすすめ記事")]
+
+    def _create_all_section_contents(self):
+        self._create_upcoming_song("投稿予定の曲", 1)
+        Ai.objects.create(lyrics="歌詞", genetype=Ai.GENETYPE_JANOME, score=Ai.SCORE_FEATURED)
+
+    def test_sections_are_in_default_order(self):
+        """並び順を保存していない場合、ニュース・検索・新着・投稿予定・宣伝・作成された歌詞・未完成の順に表示する（#1421）"""
+        self._create_all_section_contents()
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertEqual(self._get_section_headings(response), ["ニュース", "検索", "新着", "投稿予定", "宣伝", "作成された歌詞", "未完成"])
+
+    def test_sections_are_in_saved_order(self):
+        """設定画面で並べた順に表示する（#1421）"""
+        self._create_all_section_contents()
+        self.client.cookies["top_sections"] = "lack,ai,ad,upcoming,new,search,news"
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertEqual(self._get_section_headings(response), ["未完成", "作成された歌詞", "宣伝", "投稿予定", "新着", "検索", "ニュース"])
+
+    def test_sections_with_invalid_order_cookie(self):
+        """並び順のcookieの存在しない項目と重複は除き、指定されていない項目は後ろに初期の順で表示する（#1421）"""
+        self._create_all_section_contents()
+        self.client.cookies["top_sections"] = "lack,unknown,<script>,lack,search"
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertEqual(self._get_section_headings(response), ["未完成", "検索", "ニュース", "新着", "投稿予定", "宣伝", "作成された歌詞"])
+
+    def test_hidden_sections_are_not_shown_in_saved_order(self):
+        """非表示の項目は、並び順を保存していても表示しない（#1421）"""
+        self._create_all_section_contents()
+        self.client.cookies["top_sections"] = "lack,ai,ad,upcoming,new,search,news"
+        for name in ["news_type", "is_shown_search", "is_shown_ad", "is_shown_ai"]:
+            self.client.cookies[name] = "off"
+        for name in ["is_shown_new", "is_shown_upcoming"]:
+            self.client.cookies[name] = "0"
+
+        response = self.client.get(reverse("subekashi:top"))
+
+        self.assertEqual(self._get_section_headings(response), ["未完成"])
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class SongsViewTest(TestCase):
@@ -7709,18 +7758,21 @@ class SettingViewTest(TestCase):
 
                 self.assertEqual(self._get_font_options(response), options)
 
+    def _get_section_options(self, response, cookie_name):
+        section = next(section for section in response.context["top_section_items"] if section["setting"] == cookie_name)
+        return [(option["value"], option["text"], option["selected"]) for option in section["options"]]
+
     def _get_search_display_options(self, response):
-        setting = next(setting for setting in response.context["settings"]["top"] if setting["id"] == "is_shown_search")
-        return [(option["value"], option["text"], option["selected"]) for option in setting["options"]]
+        return self._get_section_options(response, "is_shown_search")
 
     def test_search_display_defaults_to_keyword_only(self):
-        """トップ画面の検索の表示の設定は「全て表示」「キーワードのみ」「非表示」から選べ、cookieが無い場合は「キーワードのみ」が選択される（#585）"""
+        """トップ画面の検索の表示の設定は「キーワードのみ」「全て表示」「非表示」の順に切り替え、cookieが無い場合は「キーワードのみ」が選択される（#585・#1421）"""
         response = self.client.get(reverse("subekashi:setting"))
 
-        self.assertContains(response, '<select id="is_shown_search" class="setting-input">')
+        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_search" aria-describedby="top-section-search">')
         self.assertEqual(self._get_search_display_options(response), [
-            ("all", "全て表示", False),
             ("on", "キーワードのみ", True),
+            ("all", "全て表示", False),
             ("off", "非表示", False),
         ])
 
@@ -7736,23 +7788,19 @@ class SettingViewTest(TestCase):
                 self.assertEqual(selected, [text])
 
     def _get_upcoming_options(self, response):
-        setting = next(setting for setting in response.context["settings"]["top"] if setting["id"] == "is_shown_upcoming")
-        return [(option["value"], option["text"], option["selected"]) for option in setting["options"]]
+        return self._get_section_options(response, "is_shown_upcoming")
 
     def test_upcoming_display_defaults_to_five(self):
-        """トップ画面の投稿予定の表示の設定は、新着の表示の次に並び、cookieが無い場合は「5曲表示」が選択される（#376）"""
+        """トップ画面の投稿予定の表示の設定は、5曲・10曲・15曲・非表示の順に切り替え、cookieが無い場合は「5曲表示」が選択される（#376・#1421）"""
         response = self.client.get(reverse("subekashi:setting"))
 
-        self.assertContains(response, '<label>投稿予定の表示</label>')
-        self.assertContains(response, '<select id="is_shown_upcoming" class="setting-input">')
+        self.assertContains(response, '<button type="button" class="top-section-option" id="is_shown_upcoming" aria-describedby="top-section-upcoming">')
         self.assertEqual(self._get_upcoming_options(response), [
-            ("15", "15曲表示", False),
-            ("10", "10曲表示", False),
             ("5", "5曲表示", True),
+            ("10", "10曲表示", False),
+            ("15", "15曲表示", False),
             ("0", "非表示", False),
         ])
-        top_ids = [setting["id"] for setting in response.context["settings"]["top"]]
-        self.assertEqual(top_ids.index("is_shown_upcoming"), top_ids.index("is_shown_new") + 1)
 
     def test_upcoming_display_reflects_cookie(self):
         """トップ画面の投稿予定の表示の設定は、cookieの値が選択される（#376）"""
@@ -7792,6 +7840,61 @@ class SettingViewTest(TestCase):
 
                 selected = [option_text for _, option_text, is_selected in self._get_guide_display_options(response) if is_selected]
                 self.assertEqual(selected, [text])
+
+    def _get_section_names(self, response):
+        return [section["name"] for section in response.context["top_section_items"]]
+
+    def test_top_sections_are_in_default_order(self):
+        """トップ画面の並べ替える項目は、並び順を保存していない場合、トップ画面の初期の表示順に並ぶ（#1421）"""
+        response = self.client.get(reverse("subekashi:setting"))
+
+        self.assertEqual(self._get_section_names(response), ["news", "search", "new", "upcoming", "ad", "ai", "lack"])
+        setting_ids = [setting["id"] for setting in response.context["settings"]["top"]]
+        self.assertEqual(setting_ids, ["songrange", "jokerange", "is_shown_guide"])
+
+    def test_top_sections_reflect_order_cookie(self):
+        """トップ画面の並べ替える項目は、保存した順に並び、存在しない項目と重複は除いて残りを後ろに並べる（#1421）"""
+        self.client.cookies["top_sections"] = "lack,unknown,lack,ai"
+
+        response = self.client.get(reverse("subekashi:setting"))
+
+        self.assertEqual(self._get_section_names(response), ["lack", "ai", "news", "search", "new", "upcoming", "ad"])
+
+    def test_top_section_buttons_show_only_selected_option(self):
+        """並べ替える項目のボタンは、選択している選択肢のみを表示し、残りはhiddenにする（#1421）"""
+        self.client.cookies["is_shown_new"] = "10"
+
+        response = self.client.get(reverse("subekashi:setting"))
+
+        soup = BeautifulSoup(response.content, "html.parser")
+        shown = {
+            button["id"]: [span.get_text() for span in button.find_all("span") if not span.has_attr("hidden")]
+            for button in soup.find(id="top_sections").find_all("button", class_="top-section-option")
+        }
+        self.assertEqual(shown, {
+            "news_type": ["1つずつ表示"],
+            "is_shown_search": ["キーワードのみ"],
+            "is_shown_new": ["10曲表示"],
+            "is_shown_upcoming": ["5曲表示"],
+            "is_shown_ad": ["表示"],
+            "is_shown_ai": ["表示"],
+            "is_shown_lack": ["5曲表示"],
+        })
+
+    def test_top_section_options_with_invalid_cookie_select_first_option(self):
+        """並べ替える項目の表示の設定のcookieが不正な値の場合は、ボタンが空にならないよう先頭の選択肢を選択する（#1421）"""
+        cookie_names = ["news_type", "is_shown_search", "is_shown_new", "is_shown_upcoming", "is_shown_ad", "is_shown_ai", "is_shown_lack"]
+        for cookie_name in cookie_names:
+            self.client.cookies[cookie_name] = "<script>"
+
+        response = self.client.get(reverse("subekashi:setting"))
+
+        for cookie_name in cookie_names:
+            with self.subTest(cookie_name=cookie_name):
+                selected = [is_selected for _, _, is_selected in self._get_section_options(response, cookie_name)]
+                self.assertEqual(selected[0], True)
+                self.assertEqual(selected.count(True), 1)
+        self.assertNotContains(response, "<script>alert")
 
     def test_tutorial_icon_is_shown_only_for_saved_select(self):
         """検索画面のセクションで、選択肢の保存のチュートリアルのアイコンは「検索の選択肢の保存」にのみ付く（#1164）"""
@@ -7906,6 +8009,33 @@ class SaveSettingsViewTest(TestCase):
         response = self.client.get(reverse("subekashi:songs"))
 
         self.assertEqual(response.context["custom_forms"], ["lyrics", "title"])
+
+    def test_top_sections_is_saved(self):
+        """トップ画面の項目の並び順は、順番のままカンマ区切りでcookieに保存される（#1421）"""
+        value = "lack,ai,ad,upcoming,new,search,news"
+        response = self._post({"top_sections": value})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.cookies["top_sections"].value, value)
+        self.assertEqual(response.cookies["top_sections"]["max-age"], LONG_TERM_COOKIE_AGE)
+
+    def test_top_sections_with_invalid_value_is_not_saved(self):
+        """トップ画面の項目の並び順に、全ての項目を1つずつ含まない値や文字列以外を送信しても、cookieには保存されない（#1421）"""
+        all_sections = "news,search,new,upcoming,ad,ai,lack"
+        values = ["", "lack,news", f"{all_sections},lack", f"{all_sections},unknown", "<script>", ["news"], 1, None]
+        for value in values:
+            with self.subTest(value=value):
+                response = self._post({"top_sections": value})
+
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("top_sections", response.cookies)
+
+    def test_saved_top_sections_is_applied_to_top(self):
+        """設定画面で保存した項目の並び順が、トップ画面に反映される（#1421）"""
+        self._post({"top_sections": "search,news,new,upcoming,ad,ai,lack"})
+        content = self.client.get(reverse("subekashi:top")).content.decode()
+
+        self.assertLess(content.index("<h1>検索</h1>"), content.index("<h1>ニュース</h1>"))
 
     def test_is_shown_search_is_saved(self):
         """トップ画面の検索の表示の設定はcookieに保存される（#585）"""

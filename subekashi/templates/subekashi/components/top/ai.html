@@ -1,0 +1,9 @@
+{% if aiInsL and request.COOKIES.is_shown_ai != "off" %}
+    <h1>作成された歌詞</h1>
+    {% for aiIns in aiInsL %}
+        <p class="lyrics">{{ aiIns.lyrics }}</p>
+    {% endfor %}
+    <div class="action-buttons">
+        <a href="{% url 'subekashi:ai' %}" class="action-button black-action-button"><i class="fas fa-align-center"></i><span class="icon-p-big">もっと見る</span></a>
+    </div>
+{% endif %}

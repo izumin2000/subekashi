@@ -282,6 +282,18 @@ SEARCH_FORMS = [
 # ★タブの項目を設定していない場合に表示する項目（cookieに保存する値と同じカンマ区切り）
 DEFAULT_CUSTOM_FORMS = 'keyword'
 
+# トップ画面の並べ替えられる項目（#1421）。この順が、順番を保存していない場合の表示順
+# settingは表示する内容を保存するcookieの名前
+TOP_SECTIONS = {
+    'news': {'setting': 'news_type', 'icon': 'fas fa-newspaper', 'label': 'ニュース'},
+    'search': {'setting': 'is_shown_search', 'icon': 'fas fa-search', 'label': '検索'},
+    'new': {'setting': 'is_shown_new', 'icon': 'fas fa-music', 'label': '新着'},
+    'upcoming': {'setting': 'is_shown_upcoming', 'icon': 'fas fa-calendar-alt', 'label': '投稿予定'},
+    'ad': {'setting': 'is_shown_ad', 'icon': 'fas fa-bullhorn', 'label': '宣伝'},
+    'ai': {'setting': 'is_shown_ai', 'icon': 'fas fa-align-center', 'label': '作成された歌詞'},
+    'lack': {'setting': 'is_shown_lack', 'icon': 'fas fa-tasks', 'label': '未完成'},
+}
+
 # 検索画面のフォームを切り替えるラジオボタンの表示（設定画面のフォームボタン）
 FORM_BUTTON_CHOICES = {"icon", "icon_text"}
 FORM_BUTTON_DEFAULT = "icon_text"
