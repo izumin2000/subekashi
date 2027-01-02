@@ -757,6 +757,16 @@ class ContactModelTest(TestCase):
         contact.refresh_from_db()
         self.assertEqual(contact.reply_to, "@sample_account")
 
+    def test_create_contact_category_defaults_to_empty(self):
+        contact = Contact.create_contact("テスト問い合わせ内容")
+        contact.refresh_from_db()
+        self.assertEqual(contact.category, "")
+
+    def test_create_contact_saves_category(self):
+        contact = Contact.create_contact("テスト問い合わせ内容", category="名義の掲載拒否")
+        contact.refresh_from_db()
+        self.assertEqual(contact.category, "名義の掲載拒否")
+
     def test_get_answered_excludes_empty_answer(self):
         Contact.objects.create(detail="回答欄が空", post_time=timezone.localdate(), answer="")
         self.assertEqual(list(Contact.get_answered()), [])

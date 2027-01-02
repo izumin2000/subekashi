@@ -3055,7 +3055,8 @@
       "detail": "サンプルの問い合わせです。回答はまだありません。",
       "post_time": "2026-09-20",
       "answer": null,
-      "reply_to": "@sample_account"
+      "reply_to": "@sample_account",
+      "category": "名義の掲載拒否"
     }
   },
   {

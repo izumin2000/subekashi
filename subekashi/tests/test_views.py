@@ -3396,6 +3396,64 @@ class ContactAdminTest(TestCase):
         self.assertEqual(self.contact.answer, "")
         self.assertNotIn(self.contact, Contact.get_answered())
 
+    def _post_answer(self, category, answer, **extra):
+        self.contact.category = category
+        self.contact.save()
+        return self.client.post(
+            reverse("admin:subekashi_contact_change", args=[self.contact.id]),
+            {"detail": self.contact.detail, "post_time": "2026-10-01", "answer": answer, **extra},
+        )
+
+    def test_answering_request_shows_warning_without_saving(self):
+        # 依頼の詳細には掲載拒否する名義などが書かれるため、確認なしでは公開しない（#1429）
+        for category in ["依頼", "曲の限定公開化依頼", "名義の掲載拒否"]:
+            with self.subTest(category=category):
+                response = self._post_answer(category, "対応しました")
+                self.assertContains(response, "回答を保存すると、詳細と回答が返信一覧とAPIに公開されます。")
+                self.contact.refresh_from_db()
+                self.assertIsNone(self.contact.answer)
+                self.assertNotIn(self.contact, Contact.get_answered())
+
+    def test_answering_request_with_confirmation_saves(self):
+        response = self._post_answer("名義の掲載拒否", "対応しました", confirm_publish="on")
+        self.assertEqual(response.status_code, 302)
+        self.contact.refresh_from_db()
+        self.assertEqual(self.contact.answer, "対応しました")
+        self.assertIn(self.contact, Contact.get_answered())
+
+    def test_saving_request_without_answer_shows_no_warning(self):
+        for answer in ["", "   "]:
+            with self.subTest(answer=answer):
+                response = self._post_answer("名義の掲載拒否", answer)
+                self.assertEqual(response.status_code, 302)
+                self.contact.refresh_from_db()
+                self.assertEqual(self.contact.answer, "")
+
+    def test_answering_other_categories_shows_no_warning(self):
+        for category in ["", "不具合の報告", "提案", "質問", "記事投稿", "その他"]:
+            with self.subTest(category=category):
+                response = self._post_answer(category, "回答しました")
+                self.assertEqual(response.status_code, 302)
+                self.contact.refresh_from_db()
+                self.assertEqual(self.contact.answer, "回答しました")
+
+    def test_change_page_has_confirmation_only_for_requests(self):
+        url = reverse("admin:subekashi_contact_change", args=[self.contact.id])
+        for category, has_checkbox in [("名義の掲載拒否", True), ("提案", False), ("", False)]:
+            with self.subTest(category=category):
+                self.contact.category = category
+                self.contact.save()
+                soup = BeautifulSoup(self.client.get(url).content, "html.parser")
+                self.assertEqual(soup.select_one("input#id_confirm_publish") is not None, has_checkbox)
+                # 種類は表示するだけで、書き換えられない
+                self.assertIsNone(soup.select_one("#id_category"))
+                self.assertEqual(soup.select_one(".field-category .readonly").get_text(strip=True), category or "-")
+
+    def test_add_page_has_no_confirmation(self):
+        response = self.client.get(reverse("admin:subekashi_contact_add"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "id_confirm_publish")
+
 
 @override_settings(STORAGES=STATIC_STORAGE)
 class AiAdminTest(TestCase):
@@ -6777,6 +6835,7 @@ class ContactViewTest(TestCase):
                 self.assertRedirects(response, f"{reverse('subekashi:contact')}?toast=ok")
                 contact = Contact.objects.get(detail=f"{category}の詳細")
                 self.assertEqual(contact.reply_to, "@sample_account")
+                self.assertEqual(contact.category, category)
 
     @patch("subekashi.views.contact.send_discord", return_value=True)
     def test_discord_message_of_request_category_has_only_category_and_admin_url(self, mock_send_discord):

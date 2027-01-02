@@ -1177,6 +1177,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 種類の選択肢と連絡先の欄（#1400、#1354） | GETリクエスト | 「不具合の報告」「提案」「質問」「記事投稿」「曲の限定公開化依頼」「名義の掲載拒否」「その他」の順に並び、「記事投稿」と依頼の2つだけに`data-reply-required`がある。`#contact-form`に`input#reply_to`（`maxlength="200"`、`required`なし）がある |
 | クエリで依頼の種類を選んで開く（#1400） | `?category=名義の掲載拒否` | 「名義の掲載拒否」が選択される |
 | POST: 依頼の種類と連絡先（#1400） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」、`reply_to=" @sample_account "` | 302。`Contact.reply_to`は前後の空白を除いた値で保存される |
+| POST: 種類を保存（#1429） | `category`が「曲の限定公開化依頼」「名義の掲載拒否」 | `Contact.category`に種類が保存される |
 | POST: 依頼の種類のDiscordの通知（#1400） | `category="名義の掲載拒否"` | 通知は、種類・「内容は管理サイトで確認してください」・`Contact`の変更画面のURLだけ。Discordは一般公開しているため、詳細・連絡先・IP・`Editor`の変更画面のURLを含まない |
 | POST: Discordの通知に連絡先を出さない（#1400） | `category="質問"`、`reply_to`あり | 通知に詳細と「連絡先：あり（管理サイトで確認してください）」が含まれ、連絡先の値は含まれない |
 | POST: 記事投稿の通知（#1354） | `category="記事投稿"`、`reply_to="@secret_account"` | 302。Discordの通知に種類と詳細を含める（連絡先は含めない） |
@@ -1215,6 +1216,11 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 | 回答しても紐づけは変わらない | `answer`をPOST | HTTP 302。`answer`が保存され、`editor`はそのまま（`editor`は変更画面で読み取り専用） |
 | 変更画面に連絡先を表示（#1400） | 連絡先のある問い合わせの変更画面 | `input#id_reply_to`に連絡先が入っている |
 | 回答を空のまま保存しても公開しない（#1400） | `answer=""`でPOST | HTTP 302。`answer`は空文字になるが、`get_answered()`に含まれない |
+| 依頼に回答すると警告（#1429） | `category`が「依頼」「曲の限定公開化依頼」「名義の掲載拒否」の問い合わせに、確認のチェックなしで回答をPOST | HTTP 200で公開されることを警告し、回答は保存されない |
+| 確認して依頼に回答（#1429） | `confirm_publish`にチェックを入れて回答をPOST | HTTP 302で保存し、公開される |
+| 依頼を回答なしで保存（#1429） | `answer`が空・空白のみ | 警告せず、HTTP 302 |
+| 依頼以外は警告しない（#1429） | `category`が空・「不具合の報告」「提案」「質問」「記事投稿」「その他」に回答 | HTTP 302で保存する |
+| 確認のチェックは依頼だけ（#1429） | 変更画面・追加画面をGET | 依頼の変更画面だけに`input#id_confirm_publish`がある。種類は読み取り専用で表示する |
 
 #### 7-6-2. 管理サイトの作成歌詞（`AiAdmin`）（#1412）
 
@@ -2556,6 +2562,7 @@ DRFの既定の`get_ident`は`X-Forwarded-For`の全体を識別子にするた�
 | `create_contact(detail)` | `Contact.create_contact("内容")` | レコードが作成され `post_time` が今日の日付になる |
 | `reply_to`のデフォルト値（#1400） | `Contact.create_contact("内容")` | `reply_to`は空文字 |
 | `create_contact(detail, reply_to=...)`（#1400） | `Contact.create_contact("内容", reply_to="@sample_account")` | `reply_to`が保存される |
+| `category`（#1429） | `create_contact`で省略 / `category="名義の掲載拒否"` | 省略すると空文字、指定すると保存される |
 | `editor`のデフォルト値（#1342） | `Contact.create_contact("内容")` | `editor`は`None`（紐づけ以前の問い合わせはIPを保存していない） |
 | `create_contact(detail, editor)`（#1342） | `Contact.create_contact("内容", editor)` | `contact.editor`が`editor`になり、`editor.contacts`から取得できる |
 | 編集者を削除しても問い合わせは残る（#1342） | 紐づいた`Editor`を`delete()` | `Contact`は残り、`editor`は`None`（`SET_NULL`。回答済みの問い合わせは公開されるため、`CASCADE`にしない） |

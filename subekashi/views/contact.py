@@ -44,7 +44,7 @@ class ContactView(View):
 
         ip = get_ip(request)
         editor = Editor.get_or_create_from_ip(ip)
-        contact = Contact.create_contact(detail, editor, reply_to)
+        contact = Contact.create_contact(detail, editor, reply_to, category)
 
         # Discordは一般公開しているため、連絡先は送らない。本人からの依頼は、詳細に加えて、
         # 送信者を辿れるIPと編集者（公開の編集者ページがある）も送らない（#1400）
