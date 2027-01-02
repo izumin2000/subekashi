@@ -37,9 +37,12 @@ h2 {
     margin: 0 auto 20px auto;
     padding: 0;
     list-style: none;
+    /* 移動した項目に合わせてブラウザがスクロール位置を調整すると、移動のアニメーションが跳んで見える */
+    overflow-anchor: none;
 }
 
 #search_custom_forms li {
+    position: relative; /* 移動中の項目をz-indexで上に重ねる */
     display: flex;
     align-items: center;
     gap: 8px;
