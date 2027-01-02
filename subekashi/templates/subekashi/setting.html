@@ -168,11 +168,38 @@
         });
     }
 
+    // moveで項目を並べ替え、移動前の位置から移動後の位置へ徐々にゆっくりになるように動かす（#1413）
+    // 操作した項目（targetEle）は、他の項目とすれ違うときに上に重ねる
+    function moveWithAnimation(targetEle, move) {
+        const itemEles = getCustomFormItems();
+        // スクロールの影響を受けないよう、一覧の上端からの位置で比べる
+        const getTop = ele => ele.getBoundingClientRect().top - customFormList.getBoundingClientRect().top;
+        // 移動中に続けて操作した場合は、表示している位置から動かすため、位置を取得してから前のアニメーションを止める
+        const previousTops = new Map(itemEles.map(ele => [ele, getTop(ele)]));
+        itemEles.forEach(ele => ele.getAnimations().forEach(animation => animation.cancel()));
+        move();
+
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+        itemEles.forEach(ele => {
+            const distance = previousTops.get(ele) - getTop(ele);
+            if (distance === 0) {
+                return;
+            }
+            const zIndex = ele === targetEle ? 1 : 0;
+            ele.animate(
+                [{ transform: `translateY(${distance}px)`, zIndex }, { transform: 'translateY(0)', zIndex }],
+                { duration: 300, easing: 'ease-out' }
+            );
+        });
+    }
+
     // チェックした項目はチェックした項目の末尾に、外した項目はその直後に移動する
     function handleCustomFormChange(e) {
         const itemEle = e.target.closest('li');
         const firstUncheckedEle = getCustomFormItems().find(ele => ele !== itemEle && !isCheckedItem(ele));
-        customFormList.insertBefore(itemEle, firstUncheckedEle || null);
+        moveWithAnimation(itemEle, () => customFormList.insertBefore(itemEle, firstUncheckedEle || null));
         e.target.focus({ preventScroll: true });
         updateCustomFormButtons();
         saveCustomForms();
@@ -186,11 +213,13 @@
 
         // 押したボタンからフォーカスが外れないよう、押した項目ではなく隣の項目を移動する
         const itemEle = buttonEle.closest('li');
-        if (buttonEle.classList.contains('custom-form-up')) {
-            itemEle.after(itemEle.previousElementSibling);
-        } else {
-            itemEle.before(itemEle.nextElementSibling);
-        }
+        moveWithAnimation(itemEle, () => {
+            if (buttonEle.classList.contains('custom-form-up')) {
+                itemEle.after(itemEle.previousElementSibling);
+            } else {
+                itemEle.before(itemEle.nextElementSibling);
+            }
+        });
         updateCustomFormButtons();
 
         // 端まで移動してボタンが押せなくなった場合は、反対向きのボタンを選択する
