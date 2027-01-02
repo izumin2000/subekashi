@@ -89,36 +89,79 @@ function categoryClick(song) {
 
 // 有効なフィルタの案内と、検索結果との区切り線を表示する
 function renderSearchInfo(query) {
-    const messages = [];
+    const infoEles = [];
+    const addInfo = (...contents) => {
+        const infoEle = document.createElement("p");
+        infoEle.className = "search-info";
+        infoEle.append(...contents);
+        infoEles.push(infoEle);
+    };
+
     // 空の値はcleanQueryで除かれている。falseは「以外」の指定のため、値の真偽は見ない
-    const activeFilters = Object.keys(FILTER_LABELS).filter((key) => key in query).map((key) => FILTER_LABELS[key]);
-    if (activeFilters.length) {
-        messages.push(`${activeFilters.join("・")}が有効です`);
+    const activeKeys = Object.keys(FILTER_LABELS).filter((key) => key in query);
+    if (activeKeys.length) {
+        addInfo(...activeKeys.map(createFilterEle), "が有効です");
     }
     if (hasViewFilterOrSort(query)) {
-        messages.push("再生数が1回以上の曲を表示しています");
+        addInfo("再生数が1回以上の曲を表示しています");
     }
     if (hasLikeFilterOrSort(query)) {
-        messages.push("高評価数が1以上の曲を表示しています");
+        addInfo("高評価数が1以上の曲を表示しています");
     }
     if (hasUploadTimeSort(query)) {
-        messages.push("YouTubeの曲を表示しています");
+        addInfo("YouTubeの曲を表示しています");
     }
     // 年表掲載のフィルタはすべあな界隈曲に絞り込むため
     if ("is_on_timeline" in query) {
-        messages.push("すべあな界隈曲を表示しています");
+        addInfo("すべあな界隈曲を表示しています");
     }
 
-    const infoEles = messages.map((message) => {
-        const infoEle = document.createElement("p");
-        infoEle.className = "search-info";
-        infoEle.textContent = message;
-        return infoEle;
-    });
     if (infoEles.length) {
         infoEles.push(document.createElement("hr"));
     }
     document.getElementById("search-info").replaceChildren(...infoEles);
+}
+
+// 有効なフィルタの名前と、そのフィルタを消す✕ボタン
+function createFilterEle(key) {
+    const label = FILTER_LABELS[key];
+    const filterEle = stringToHTML(`<span class="search-filter">${label}<button type="button" class="search-filter-remove" aria-label="${label}の条件を消す"><i class="fas fa-times" aria-hidden="true"></i></button></span>`);
+    const removeEle = filterEle.querySelector("button");
+    // 入力欄からフォーカスが移るとchangeで案内が作り直されてクリックできないため、フォーカスを移さない
+    removeEle.addEventListener("mousedown", (event) => event.preventDefault());
+    removeEle.addEventListener("click", () => removeFilter(key));
+    return filterEle;
+}
+
+// フィルタを指定していない状態に戻し、フォームを操作した場合と同じく保存・再検索する
+function removeFilter(key) {
+    const formEles = Array.from(document.querySelectorAll(getFilterFormQueries(key)));
+    formEles.forEach((formEle) => {
+        if (formEle.type === "checkbox") {
+            formEle.checked = false;
+        } else if (formEle.type === "radio") {
+            formEle.checked = formEle.hasAttribute("data-default");
+        } else {
+            formEle.value = "";
+        }
+    });
+    if (key === "imitate") {
+        renderSongGuesser();
+    }
+    // cookieにはchangeが発生した要素の値を保存するため、ラジオボタンは選択した要素で発生させる
+    (formEles.find((formEle) => formEle.checked) ?? formEles[0]).dispatchEvent(new Event("change"));
+}
+
+// FILTER_LABELSのキーに対応するフォームの要素のセレクタ
+function getFilterFormQueries(key) {
+    if (key === "mediatypes") {
+        return '#search-forms input[id^="media-"]';
+    }
+    if (key === "categorys") {
+        return CATEGORY_QUERIES;
+    }
+    const formNames = { is_subeana: "songrange", is_joke: "jokerange" };
+    return `#search-forms [name="${formNames[key] ?? key}"]`;
 }
 
 var SearchController, songCardsEle;

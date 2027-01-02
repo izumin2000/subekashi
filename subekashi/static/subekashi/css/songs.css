@@ -12,6 +12,44 @@
     font-size: 15px;
 }
 
+/* 有効なフィルタの名前と、そのフィルタを消す✕ボタン */
+.search-filter {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 4px 5px;
+    padding-left: 12px;
+    background-color: #333;
+    border-radius: 15px;
+    white-space: nowrap;
+}
+
+/* 共通のbuttonのスタイル（大きさ・余白・背景・hover等）を打ち消す */
+.search-filter-remove, .search-filter-remove:hover, .search-filter-remove:active {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    width: 30px;
+    margin: 0 0 0 2px;
+    padding: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    background-color: transparent;
+}
+
+.search-filter-remove:hover, .search-filter-remove:active {
+    background-color: #555;
+}
+
+.search-filter-remove:focus-visible {
+    outline: 2px solid #09F;
+}
+
+.search-filter-remove i {
+    font-size: 14px;
+    line-height: 30px;
+}
+
 hr {
     margin: 10px 15%;
 }
