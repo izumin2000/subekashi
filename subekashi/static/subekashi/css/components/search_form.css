@@ -34,6 +34,11 @@
     margin-bottom: 20px;
 }
 
+/* ★タブ（#search-form-customを表示中）では、原因となる項目を★タブに表示していない案内を隠す（#1423） */
+#search-forms:has(#search-form-custom:not([hidden])) .custom-unrelated {
+    display: none;
+}
+
 /* ★タブの下の、表示する項目を選ぶ設定画面へのリンク */
 #custom-form-edit {
     display: inline-block;

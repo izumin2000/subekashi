@@ -924,7 +924,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 
 カテゴリのフォーム（#423）は、カテゴリごとに「すべあな界隈曲」と同じ指定なし・のみ・以外のラジオボタン（`components/bool_filter.html`、`name="category_<カテゴリ>"`）を並べる。選択はまとめて`categorys`のクエリ（カンマ区切りで、「以外」のカテゴリは先頭に~を付ける。例：`arrange,~meme`）にし、`search_categorys` cookieにも同じ形式で保存する。Djangoはカンマを含むcookieの値を`"arrange\054~meme"`のように8進数でエスケープするため、`base.js`の`getCookie()`で元の文字に戻す。選択の変更時の保存（`songs.js`）・ブラウザバック時の復元（`search_form.js`の`restoreFormValuesFromCookies()`）はDjangoテストでは確認できないため、Playwrightで確認する。
 
-★タブ（#1349）は、ラジオボタンの一番左に並べ、URLクエリで項目が指定されていない場合に初期表示する。設定画面（7-17）で選んだ項目のフォームを、選んだ順にまとめて表示する。選んだ項目は`search_custom_forms` cookieにカンマ区切りで保存し、`parse_custom_forms()`で存在しない項目と重複を除く。cookieが無い場合は`DEFAULT_CUSTOM_FORMS`（キーワードのみ）とし、全ての項目を外して保存した場合（空の値）は何も表示しない。`search_form.js`には`json_script`（`#default-custom-forms`）で初期の項目を渡す。HTMLのフォームの並びは変えず、`search_form.js`がcookieの順に並べ替える（別のタブや戻る前の画面で設定を変えた場合も、★タブを表示するときに並べ直す）。並べ替え・入力欄の選択・★タブのバッジ（★タブの中のいずれかのフォームでフィルタが有効な場合に表示）はDjangoテストでは確認できないため、Playwrightで確認する。
+★タブ（#1349）は、ラジオボタンの一番左に並べ、URLクエリで項目が指定されていない場合に初期表示する。設定画面（7-17）で選んだ項目のフォームを、選んだ順にまとめて表示する。選んだ項目は`search_custom_forms` cookieにカンマ区切りで保存し、`parse_custom_forms()`で存在しない項目と重複を除く。cookieが無い場合は`DEFAULT_CUSTOM_FORMS`（キーワードのみ）とし、全ての項目を外して保存した場合（空の値）は何も表示しない。`search_form.js`には`json_script`（`#default-custom-forms`）で初期の項目を渡す。HTMLのフォームの並びは変えず、`search_form.js`がcookieの順に並べ替える（別のタブや戻る前の画面で設定を変えた場合も、★タブを表示するときに並べ直す）。並べ替え・入力欄の選択・★タブのバッジ（★タブの中のいずれかのフォームでフィルタが有効な場合に表示）はDjangoテストでは確認できないため、Playwrightで確認する。自動で適用されるフィルタの案内は、★タブでは原因となる項目（並び替え・YouTube・年表掲載）を★タブに表示している場合のみ表示し、隠した案内は★タブのバッジに含めない（#1423、結合テスト計画の34-3）。
 
 | テストケース | 条件 | 期待結果 |
 | --- | --- | --- |
