@@ -8022,9 +8022,22 @@ class SaveSettingsViewTest(TestCase):
     def test_top_sections_with_invalid_value_is_not_saved(self):
         """トップ画面の項目の並び順に、全ての項目を1つずつ含まない値や文字列以外を送信しても、cookieには保存されない（#1421）"""
         all_sections = "news,search,new,upcoming,ad,ai,lack"
-        values = ["", "lack,news", f"{all_sections},lack", f"{all_sections},unknown", "<script>", ["news"], 1, None]
-        for value in values:
-            with self.subTest(value=value):
+        cases = {
+            "空": "",
+            "欠落（1つ）": "news,search,new,upcoming,ad,ai",
+            "欠落（複数）": "lack,news",
+            "重複（追加）": f"{all_sections},lack",
+            "重複（置き換え）": "news,news,new,upcoming,ad,ai,lack",
+            "未知の項目（追加）": f"{all_sections},unknown",
+            "未知の項目（置き換え）": "news,unknown,new,upcoming,ad,ai,lack",
+            "末尾のカンマ": f"{all_sections},",
+            "HTML": "<script>",
+            "配列": all_sections.split(","),
+            "数値": 1,
+            "null": None,
+        }
+        for label, value in cases.items():
+            with self.subTest(label, value=value):
                 response = self._post({"top_sections": value})
 
                 self.assertEqual(response.status_code, 200)

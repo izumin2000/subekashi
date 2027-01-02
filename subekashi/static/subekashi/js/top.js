@@ -7,12 +7,6 @@ const guideEle = document.getElementById('guide');
 const preventFocusScroll = Boolean(guideEle);
 // 検索を下の方に並べた場合（#1421）に画面がスクロールしないよう、最初の画面（初心者向け案内を除く）に収まる入力欄のみ選択する
 const isInFirstScreen = (ele) => ele.getBoundingClientRect().bottom + window.scrollY - (guideEle?.offsetHeight ?? 0) <= window.innerHeight;
-// 「全て表示」の場合は、表示したフォームの入力欄をsearch_form.jsで選択する
-if (keywordElement && isPC && !isShownAllSearch && isInFirstScreen(keywordElement)) {
-    keywordElement.focus({ preventScroll: preventFocusScroll });
-    keywordElement.click();
-}
-
 if (isShownAllSearch) {
     window.addEventListener('load', function () {
         initSearchForm(preventFocusScroll, isInFirstScreen);
@@ -245,6 +239,12 @@ if (newsDisplayEle) {
     }
 }
 
+// 「全て表示」の場合は、表示したフォームの入力欄をsearch_form.jsで選択する
+// ニュースの切り替えボタンを作ると入力欄が下がるため、その後に判定する
+if (keywordElement && isPC && !isShownAllSearch && isInFirstScreen(keywordElement)) {
+    keywordElement.focus({ preventScroll: preventFocusScroll });
+    keywordElement.click();
+}
 
 if (isShownAd) {
     async function setad(view, click) {

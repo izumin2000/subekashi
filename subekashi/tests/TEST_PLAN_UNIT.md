@@ -920,7 +920,7 @@ DBアクセス（候補・衝突チェック）を伴うため `TestCase` を使
 
 トップ画面の「全て表示」の検索フォームは、`top.js`で送信時に検索画面（`/songs/`）のURLクエリに変換して遷移する。テキスト等の入力欄・メディアは値がある場合のみ、ラジオボタン（並び替え・界隈曲・ネタ曲・真偽値のフィルタ）は表示時から選択を変更した場合のみURLクエリに含める。並び替え・界隈曲・ネタ曲は表示時に検索画面と同じcookieの値が選択されており、含めなくても検索画面で同じ値が選択されるため。song guesser・原曲ボタンのクリックでは模倣の曲IDを入力するのみで、遷移しない。JSの動作はDjangoテストでは確認できないため、Playwrightで確認する。
 
-ニュース・検索・新着・投稿予定・宣伝・作成された歌詞・未完成は、設定画面（7-17）で並べた順に表示する（#1421）。項目ごとの部分テンプレート（`components/top/`）を、`top_sections` cookieの順に読み込む。初心者向け案内は常に一番上、おすすめ記事から下は常に後ろに表示する。検索を下の方に並べた場合に画面が勝手にスクロールしないよう、`top.js`はPCで、入力欄が最初の画面（初心者向け案内を除く）に収まる場合のみ入力欄を選択する（「全て表示」の場合は`initSearchForm`に判定を渡す）。入力欄の選択はDjangoテストでは確認できないため、Playwrightで確認する。
+ニュース・検索・新着・投稿予定・宣伝・作成された歌詞・未完成は、設定画面（7-17）で並べた順に表示する（#1421）。項目ごとの部分テンプレート（`components/top/`）を、`top_sections` cookieの順に読み込む。初心者向け案内は常に一番上、おすすめ記事から下は常に後ろに表示する。検索を下の方に並べた場合に画面が勝手にスクロールしないよう、`top.js`はPCで、入力欄が最初の画面（初心者向け案内を除く）に収まる場合のみ入力欄を選択する（「全て表示」の場合は`initSearchForm`に判定を渡す）。ニュースの切り替えボタンを作ると入力欄が下がるため、「キーワードのみ」の場合はボタンを作った後に判定する。入力欄の選択はDjangoテストでは確認できないため、Playwrightで確認する。
 
 スマホメニューのフッターは、幅が狭い画面（幅320〜390px）では「プライバシーポリシー」のリンクが2行目に回る（#1170）。リンクの途中で改行せず、フッターの高さが広がってリンクがはみ出さないことはDjangoテストでは確認できないため、Playwrightで確認する。
 
@@ -1840,7 +1840,7 @@ Google検索のセクションの「ニュースの提供元」は、当サイ�
 | ★タブの項目の保存（#1349） | `{"cookies": {"search_custom_forms": "sort,keyword"}}`・`"draft"`・`""` | HTTP 200、`search_custom_forms`のcookieが送信した値で`LONG_TERM_COOKIE_AGE`で保存される |
 | ★タブの項目の許可されていない値は保存しない（#1349） | `"unknown"`・`"custom"`・`"keyword,unknown"`・`"keyword,keyword"`・`"keyword,"`・`"<script>"`・配列・数値・`null` | HTTP 200、`search_custom_forms`のcookieは保存されない |
 | トップ画面の項目の順番の保存（#1421） | `{"cookies": {"top_sections": "lack,ai,ad,upcoming,new,search,news"}}` | HTTP 200、`top_sections`のcookieが送信した値で`LONG_TERM_COOKIE_AGE`で保存される |
-| トップ画面の項目の順番の許可されていない値は保存しない（#1421） | `""`・一部の項目のみ・重複・存在しない項目を含む値・`"<script>"`・配列・数値・`null` | HTTP 200、`top_sections`のcookieは保存されない |
+| トップ画面の項目の順番の許可されていない値は保存しない（#1421） | 空文字、項目の欠落（1つ・複数）、重複（追加・置き換え）、存在しない項目（追加・置き換え）、末尾のカンマ、`"<script>"`、全項目の配列、数値、`null` | HTTP 200、`top_sections`のcookieは保存されない |
 | 保存した項目の順番をトップ画面に反映（#1421） | `top_sections=search,news,new,upcoming,ad,ai,lack`を保存して`GET /` | 「検索」の見出しが「ニュース」より前にある |
 | 保存した★タブの項目を検索画面に反映（#1349） | `search_custom_forms=lyrics,title`を保存して`GET /songs/` | context["custom_forms"] = ["lyrics", "title"] |
 | 保存したフォントを`<html>`に反映（#584） | cookie無し、`font=k8x12s`のcookie（トップ・曲の検索・設定の各ページ）、`font`に`"><script>alert(1)</script>`のcookie | それぞれ`<html lang="ja" data-font="imitate">`・`data-font="k8x12s"`・`data-font="imitate"`になり、不正な値のスクリプトは出力されない |
