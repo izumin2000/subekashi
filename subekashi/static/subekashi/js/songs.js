@@ -170,14 +170,16 @@ function removeFilter(key) {
 // 案内に表示するフィルタの現在の値。チェックボックスとラジオボタンは、フォームに表示している名前にする
 function getFilterValue(key, query) {
     const checkedEles = Array.from(document.querySelectorAll(getFilterFormQueries(key))).filter((formEle) => formEle.checked);
-    const getText = (ele) => ele.textContent.trim();
+    // 表示名の要素が無い場合も、検索が止まらないように代わりの値を返す
+    const getText = (ele, fallback) => ele?.textContent.trim() ?? fallback;
     if (key === "categorys") {
         return checkedEles.filter((radioEle) => radioEle.value)
-            .map((radioEle) => getText(radioEle.closest(".radio-col").querySelector(".radio-col-label")) + getText(radioEle.labels[0]))
+            .map((radioEle) => getText(radioEle.closest(".radio-col")?.querySelector(".radio-col-label"), radioEle.name.replace("category_", ""))
+                + getText(radioEle.labels[0], radioEle.value))
             .join("・");
     }
     // 入力欄と選択欄は、クエリの値をそのまま表示する
-    return checkedEles.length ? checkedEles.map((formEle) => getText(formEle.labels[0])).join("・") : query[key];
+    return checkedEles.length ? checkedEles.map((formEle) => getText(formEle.labels[0], formEle.value)).join("・") : query[key];
 }
 
 // FILTER_LABELSのキーに対応するフォームの要素のセレクタ
